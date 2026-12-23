@@ -1,0 +1,25 @@
+ESD tools: Earth System Dynamics tools (the esdtools package: Plot Studio and
+its Studios)
+Copyright 2026 Marcus Lofverstrom, University of Arizona
+(TODO-RELEASE: or the University, if it owns the work)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes code adapted from other projects, each under its own
+license, listed in THIRD_PARTY_NOTICES.md with the licenses in licenses/:
+
+  * GeoCAT-comp (NSF NCAR), Apache License 2.0
+    Copyright 2019 University Corporation for Atmospheric Research
+    - licenses/GEOCAT-COMP-LICENSE.txt
+  * MetPy (Unidata), BSD 3-Clause License
+    - licenses/METPY-LICENSE.txt
+
+ESD tools uses, but does not include, other open-source packages (PySide6,
+NumPy, xarray, Matplotlib, Cartopy, SciPy, netCDF4, cftime and the optional
+ones in pyproject.toml), each under its own license. PySide6 (Qt for Python)
+is under the GNU LGPL v3 (or GPL, or a commercial license): ESD tools imports
+it as an installed library and doesn't change it, which the LGPL allows for
+an application under any license, Apache 2.0 included. Anyone who
+distributes ESD tools bundled with PySide6 and Qt (a PyInstaller app, say)
+must also meet the LGPL for those: ship its text and Qt's notices, and let
+users replace the PySide6 and Qt libraries with their own builds.

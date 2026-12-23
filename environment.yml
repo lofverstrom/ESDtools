@@ -1,0 +1,41 @@
+# ESD tools' conda environment: every library, from conda-forge (where
+# Cartopy, netCDF4/HDF5 and PySide6 come as tested builds for each system).
+#
+#   conda env create -f environment.yml          (or: mamba env create ...)
+#   conda activate esdtools
+#   pip install -e . --no-deps                   (ESD tools itself, from this folder)
+#
+# scripts/install.sh (macOS, Linux) and scripts/install.bat (Windows) do these
+# three steps and check the result. See INSTALL.md.
+name: esdtools
+channels:
+  - conda-forge
+  - nodefaults              # never mix in Anaconda's "defaults" channel (breaks installs)
+dependencies:
+  - python>=3.11
+  - pip
+  # the window
+  - pyside6>=6.5
+  # data
+  - numpy
+  - scipy
+  - pandas
+  - xarray>=2023.1
+  - netcdf4
+  - h5netcdf                # netCDF-4 files with groups (ISSM ...) read without the netCDF4 crash
+  - cftime                  # noleap / 360_day calendars (CESM, most CMIP output)
+  - dask                    # many files opened lazily as one dataset
+  # drawing
+  - matplotlib>=3.6
+  - cartopy
+  - shapely
+  - pillow
+  # optional, all small
+  - imageio-ffmpeg          # MP4 movies (GIF needs nothing more)
+  - openpyxl                # Excel tables (.xlsx)
+  - psutil                  # Settings > CPU and memory
+  - cfgrib                  # GRIB files (brings eccodes)
+  # - xesmf                 # Climate Analysis: every regridding method (large; Linux and macOS)
+  # tests and checks (for developers)
+  - pytest
+  - ruff

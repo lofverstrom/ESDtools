@@ -1,0 +1,954 @@
+{
+  "format": "ESD tools plot",
+  "version": 1,
+  "app_version": "1.0.0",
+  "saved": "2026-12-22T11:04:12",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "auto_named": true,
+      "path": "",
+      "variable": "",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "filled",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {},
+      "visible": true,
+      "processing": {},
+      "sync_time": true,
+      "view": "map",
+      "axes": {},
+      "grid_file": "",
+      "picks": {},
+      "where": {},
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "29488f4a83",
+      "file_from": "",
+      "rel_path": ""
+    }
+  ],
+  "map": {
+    "name": "",
+    "projection": "Robinson",
+    "params": {
+      "central_longitude": -165.0
+    },
+    "zoom": 1.0,
+    "ox": 0.0,
+    "oy": 0.0,
+    "region": null,
+    "content": {
+      "circular": false,
+      "edge": {
+        "shape": "view",
+        "lon0": -30.0,
+        "lon1": 60.0,
+        "lat0": 30.0,
+        "lat1": 80.0,
+        "frame": "plain",
+        "colors": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "width": 5.0,
+        "step": 10.0,
+        "outline_color": "#5C5F66",
+        "outline_width": 1.0,
+        "figure_color": "#0B0C0F",
+        "ring": []
+      },
+      "coastlines": true,
+      "borders": false,
+      "lakes": false,
+      "rivers": false,
+      "gridlines": true,
+      "labels": false,
+      "capitals": false,
+      "cities": false,
+      "named_cities": false,
+      "daynight": false,
+      "night": {
+        "when": null,
+        "shade": 0.4,
+        "lights": false,
+        "lights_opacity": 1.0,
+        "lights_detail": null,
+        "layer": "shading",
+        "top": false
+      },
+      "background": "fill",
+      "scale": "110m",
+      "style": "dark",
+      "grid": {
+        "mode": "auto",
+        "lons": [],
+        "lats": [],
+        "top": false,
+        "max_lat": 90.0,
+        "marked": []
+      },
+      "label_style": {
+        "size": 8.0,
+        "weight": "normal",
+        "style": "normal",
+        "family": "sans-serif",
+        "color": null,
+        "sides": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": true
+        },
+        "pad_lon": 5.0,
+        "pad_lat": 6.0,
+        "place": "edges",
+        "along_lons": [
+          0.0
+        ],
+        "along_lats": [
+          0.0
+        ],
+        "lon_format": "ew",
+        "lat_format": "ns",
+        "box": "auto",
+        "box_color": null,
+        "box_edge": null,
+        "box_edge_width": 0.5,
+        "box_alpha": 0.75,
+        "zorder": 7.0,
+        "lats_from": null,
+        "lats_to": null,
+        "lats_every": null,
+        "lons_from": null,
+        "lons_to": null,
+        "lons_every": null,
+        "hand_axis": "",
+        "hand_snap": "line",
+        "hand_step": 10.0
+      },
+      "fill": {
+        "land": "#2B2D31",
+        "ocean": "#111317",
+        "lakes": "#111317"
+      },
+      "countries": {
+        "mode": "land",
+        "colors": {},
+        "names": {}
+      },
+      "city_style": {
+        "min_pop": 1000000,
+        "marker": "o",
+        "size": 5.0,
+        "scale": false,
+        "color": null,
+        "edge": null,
+        "edge_width": 0.5,
+        "alpha": 0.9,
+        "labels": false,
+        "label_size": 7.0,
+        "label_color": null,
+        "label_bg": "none",
+        "label_bg_color": null,
+        "label_bg_alpha": 0.8,
+        "names": []
+      },
+      "shapes": [],
+      "shapes_great_circle": false,
+      "relief_scale": null,
+      "line_scale": null,
+      "fill_scale": null,
+      "lines": {
+        "coastlines": {
+          "color": "#5C5F66",
+          "width": 0.4
+        },
+        "borders": {
+          "color": null,
+          "width": 0.5
+        },
+        "lakes": {
+          "color": null,
+          "width": 0.3
+        },
+        "rivers": {
+          "color": null,
+          "width": 0.5
+        },
+        "gridlines": {
+          "color": "#24272D",
+          "width": 0.4,
+          "style": "--"
+        }
+      }
+    }
+  },
+  "figure": {
+    "show_map": true,
+    "show_overlays": true,
+    "overlay": {
+      "land": false,
+      "ocean": false
+    },
+    "axes": {
+      "xlabel": "",
+      "ylabel": "",
+      "size": 10.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90
+    },
+    "titles": {
+      "left": "",
+      "center": "The Pacific Ring of Fire",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": "#FFE8D6",
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": 14.0,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "legend": {
+      "show": "off",
+      "loc": "best",
+      "title": "",
+      "font_size": 12.0,
+      "text_color": null,
+      "frame": true,
+      "face": null,
+      "edge": null,
+      "alpha": 0.85,
+      "ncol": 1,
+      "x": 0.02,
+      "y": 0.98,
+      "pad": 0.4,
+      "spacing": 0.5,
+      "edge_width": 0.8,
+      "width": 0.0,
+      "key_length": 2.0,
+      "key_height": 0.7
+    },
+    "marks": [],
+    "annotations": [
+      {
+        "kind": "line",
+        "points": [
+          [
+            -72.0,
+            -50.0
+          ],
+          [
+            -74.0,
+            -30.0
+          ],
+          [
+            -80.0,
+            -5.0
+          ],
+          [
+            -90.0,
+            12.0
+          ],
+          [
+            -104.0,
+            20.0
+          ],
+          [
+            -120.0,
+            40.0
+          ],
+          [
+            -133.0,
+            56.0
+          ],
+          [
+            -160.0,
+            57.0
+          ],
+          [
+            -180.0,
+            52.0
+          ],
+          [
+            -202.0,
+            52.0
+          ],
+          [
+            -215.0,
+            43.0
+          ],
+          [
+            -221.0,
+            33.0
+          ],
+          [
+            -232.0,
+            22.0
+          ],
+          [
+            -238.0,
+            10.0
+          ],
+          [
+            -245.0,
+            -6.5
+          ],
+          [
+            -232.0,
+            -6.0
+          ],
+          [
+            -210.0,
+            -7.0
+          ],
+          [
+            -194.0,
+            -15.0
+          ],
+          [
+            -184.0,
+            -30.0
+          ],
+          [
+            -183.0,
+            -42.0
+          ]
+        ],
+        "size": [],
+        "name": "Ring of Fire",
+        "edge": "#FF5A36",
+        "width": 6.0,
+        "style": "-",
+        "fill": "none",
+        "fill_alpha": 0.2,
+        "visible": true,
+        "great_circle": false,
+        "smooth": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18
+        ]
+      },
+      {
+        "kind": "line",
+        "points": [
+          [
+            -72.0,
+            -50.0
+          ],
+          [
+            -74.0,
+            -30.0
+          ],
+          [
+            -80.0,
+            -5.0
+          ],
+          [
+            -90.0,
+            12.0
+          ],
+          [
+            -104.0,
+            20.0
+          ],
+          [
+            -120.0,
+            40.0
+          ],
+          [
+            -133.0,
+            56.0
+          ],
+          [
+            -160.0,
+            57.0
+          ],
+          [
+            -180.0,
+            52.0
+          ],
+          [
+            -202.0,
+            52.0
+          ],
+          [
+            -215.0,
+            43.0
+          ],
+          [
+            -221.0,
+            33.0
+          ],
+          [
+            -232.0,
+            22.0
+          ],
+          [
+            -238.0,
+            10.0
+          ],
+          [
+            -245.0,
+            -6.5
+          ],
+          [
+            -232.0,
+            -6.0
+          ],
+          [
+            -210.0,
+            -7.0
+          ],
+          [
+            -194.0,
+            -15.0
+          ],
+          [
+            -184.0,
+            -30.0
+          ],
+          [
+            -183.0,
+            -42.0
+          ]
+        ],
+        "size": [],
+        "name": "Ring of Fire (core)",
+        "edge": "#FFD166",
+        "width": 1.4,
+        "style": "-",
+        "fill": "none",
+        "fill_alpha": 0.2,
+        "visible": true,
+        "great_circle": false,
+        "smooth": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18
+        ]
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            105.42,
+            -6.1
+          ]
+        ],
+        "size": [
+          4800.0
+        ],
+        "name": "Krakatoa heard 4,800 km away",
+        "edge": "#FFD166",
+        "width": 1.2,
+        "style": "--",
+        "fill": "#FFD166",
+        "fill_alpha": 0.08,
+        "visible": true
+      },
+      {
+        "kind": "text",
+        "name": "1883: the eruption of Krakatoa was heard",
+        "visible": true,
+        "points": [
+          [
+            105.0,
+            -55.0
+          ]
+        ],
+        "size": [],
+        "text": "1883: the eruption of Krakatoa\nwas heard 4,800 km away",
+        "fontsize": 8.0,
+        "color": "#FFD166",
+        "bold": false,
+        "italic": true,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "none",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 2.5,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "marker",
+        "name": "Mount St. Helens",
+        "visible": true,
+        "points": [
+          [
+            -122.19,
+            46.19
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Mount St. Helens",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "left",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Katmai",
+        "visible": true,
+        "points": [
+          [
+            -155.0,
+            58.28
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Katmai",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "left",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Fuji",
+        "visible": true,
+        "points": [
+          [
+            138.73,
+            35.36
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Fuji",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "right",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Pinatubo",
+        "visible": true,
+        "points": [
+          [
+            120.35,
+            15.14
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Pinatubo",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "left",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Krakatoa",
+        "visible": true,
+        "points": [
+          [
+            105.42,
+            -6.1
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Krakatoa",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "left",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Ruapehu",
+        "visible": true,
+        "points": [
+          [
+            175.57,
+            -39.28
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Ruapehu",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "right",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Popocat\u00e9petl",
+        "visible": true,
+        "points": [
+          [
+            -98.62,
+            19.02
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Popocat\u00e9petl",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "right",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Villarrica",
+        "visible": true,
+        "points": [
+          [
+            -71.93,
+            -39.42
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Villarrica",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "left",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "marker",
+        "name": "Erebus",
+        "visible": true,
+        "points": [
+          [
+            167.17,
+            -77.53
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 10.0,
+        "color": "#FF5A36",
+        "edge": "#FFE8D6",
+        "width": 0.8,
+        "label": "Erebus",
+        "label_size": 8.0,
+        "label_color": "#FFE8D6",
+        "label_side": "right",
+        "label_box": false,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "text",
+        "name": "RING OF FIRE",
+        "visible": true,
+        "points": [
+          [
+            -163.08071,
+            27.32895
+          ]
+        ],
+        "size": [],
+        "text": "RING OF FIRE",
+        "fontsize": 16.0,
+        "color": "#FF5A36",
+        "bold": true,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "none",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 2.5,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "three quarters of the world's active vol",
+        "visible": true,
+        "points": [
+          [
+            -163.03481,
+            10.87687
+          ]
+        ],
+        "size": [],
+        "text": "three quarters of the world's\nactive volcanoes",
+        "fontsize": 8.5,
+        "color": "#FFE8D6",
+        "bold": false,
+        "italic": true,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "none",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 2.5,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      }
+    ],
+    "thin": true,
+    "stride": 1,
+    "section": {
+      "y_invert": "auto",
+      "y_log": false,
+      "x_log": false,
+      "grid": "auto",
+      "y_split": null,
+      "y_split_share": 0.5,
+      "y_split_style": "",
+      "y_split_color": null,
+      "y_split_width": 0.8,
+      "x_min": null,
+      "x_max": null,
+      "y_min": null,
+      "y_max": null,
+      "xlabel": "",
+      "ylabel": "",
+      "grid_color": null,
+      "grid_width": 0.5,
+      "grid_style": "-",
+      "grid_alpha": null,
+      "x_step": null,
+      "y_step": null,
+      "x_from": null,
+      "y_from": null,
+      "x_at": [],
+      "y_at": [],
+      "x_at_text": "",
+      "y_at_text": "",
+      "label_size": 10.0,
+      "label_weight": "normal",
+      "label_style": "normal",
+      "label_pad": 4.0,
+      "label_color": null,
+      "ylabel_pad": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90,
+      "tick_size": 9.0,
+      "label_lat_format": "signed",
+      "label_lon_format": "360",
+      "tick_dir": "out",
+      "tick_length": null,
+      "tick_width": null,
+      "ticks_top": false,
+      "ticks_right": false,
+      "minor": "off",
+      "minor_n": 4,
+      "minor_length": null,
+      "grid_minor": false,
+      "y_tick_dir": null,
+      "y_tick_length": null,
+      "y_tick_width": null,
+      "y_minor": null,
+      "y_minor_n": null,
+      "y_minor_length": null,
+      "y_grid_minor": null
+    },
+    "section_titles": {
+      "left": "",
+      "center": "",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "aspect": null
+  }
+}

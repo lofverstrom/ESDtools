@@ -1,0 +1,620 @@
+{
+  "format": "ESD tools plot",
+  "version": 1,
+  "app_version": "1.0.0",
+  "saved": "2026-12-22T22:58:41",
+  "layers": [
+    {
+      "name": "Wind shading",
+      "auto_named": false,
+      "path": "../../data/ua_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc",
+      "variable": "ua",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "filled",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {
+        "cmap": "RdBu",
+        "reverse": true,
+        "range": "manual",
+        "levels_text": "-50:5:50",
+        "levels_as": "centers",
+        "cbar_ticks": "-50:10:50",
+        "cbar_minor": "count",
+        "cbar_minor_n": 1,
+        "cbar_tick_size": 12.0,
+        "cbar_label": "Zonal wind (m/s)",
+        "missing_color": "#D4D4D4",
+        "edge_color": "#000000",
+        "edge_width": 0.5,
+        "extend": "both",
+        "cbar_pad": -0.04
+      },
+      "visible": true,
+      "processing": {
+        "dim_scale": {
+          "plev": {
+            "factor": 0.01,
+            "units": "hPa"
+          }
+        }
+      },
+      "sync_time": true,
+      "view": "section",
+      "axes": {
+        "x": "lat",
+        "y": "plev"
+      },
+      "grid_file": "",
+      "picks": {
+        "time": {
+          "how": "one",
+          "index": 0,
+          "start": 0,
+          "stop": 11
+        },
+        "lon": {
+          "how": "all",
+          "index": 0,
+          "start": 0,
+          "stop": 143
+        }
+      },
+      "where": {
+        "mode": "pick",
+        "lat0": -90.0,
+        "lat1": 90.0,
+        "lon0": -180.0,
+        "lon1": 180.0,
+        "lat": 0.0,
+        "lon": 0.0
+      },
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "3628558b51",
+      "file_from": "",
+      "rel_path": "../../data/ua_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc"
+    },
+    {
+      "name": "Wind contour",
+      "auto_named": false,
+      "path": "../../data/ua_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc",
+      "variable": "ua",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "contour",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {
+        "levels_link": "3628558b51",
+        "levels_link_text": "-52.5, -47.5, -42.5, -37.5, -32.5, -27.5, -22.5, -17.5, -12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5, 22.5, 27.5, 32.5, 37.5, 42.5, 47.5, 52.5",
+        "range": "manual",
+        "levels_text": "-52.5, -47.5, -42.5, -37.5, -32.5, -27.5, -22.5, -17.5, -12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5, 22.5, 27.5, 32.5, 37.5, 42.5, 47.5, 52.5",
+        "hl_lines": [],
+        "hl_values": []
+      },
+      "visible": true,
+      "processing": {
+        "dim_scale": {
+          "plev": {
+            "factor": 0.01,
+            "units": "hPa"
+          }
+        },
+        "dim_flip": [],
+        "dim_crop": {}
+      },
+      "sync_time": true,
+      "view": "section",
+      "axes": {
+        "x": "lat",
+        "y": "plev"
+      },
+      "grid_file": "",
+      "picks": {
+        "time": {
+          "how": "one",
+          "index": 0,
+          "start": 0,
+          "stop": 11
+        },
+        "lon": {
+          "how": "all",
+          "index": 0,
+          "start": 0,
+          "stop": 143
+        }
+      },
+      "where": {
+        "mode": "pick",
+        "lat0": -90.0,
+        "lat1": 90.0,
+        "lon0": -180.0,
+        "lon1": 180.0,
+        "lat": 0.0,
+        "lon": 0.0
+      },
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "f46a9f1eb7",
+      "file_from": "3628558b51",
+      "rel_path": "../../data/ua_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc"
+    },
+    {
+      "name": "Isotherms",
+      "auto_named": false,
+      "path": "../../data/ta_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc",
+      "variable": "ta",
+      "time_index": 11,
+      "level_index": null,
+      "plot_type": "contour",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {
+        "hl_lines": [
+          {
+            "value": 0.0,
+            "color": "#000000",
+            "size": null,
+            "width": 1.2,
+            "style": "-",
+            "label": true,
+            "inline": true
+          }
+        ],
+        "hl_values": [
+          0.0
+        ],
+        "level_mode": "interval",
+        "interval": 10.0,
+        "range": "manual",
+        "levels_text": "-90, -80, -70, -60, -50, -40, -30, -20, -10, 0, 10, 20, 30",
+        "linestyle": "--",
+        "labels": true,
+        "label_where": "hand",
+        "label_spots": [
+          [
+            15.097,
+            937.7692
+          ],
+          [
+            2.4192,
+            735.7257
+          ],
+          [
+            44.5866,
+            911.4157
+          ],
+          [
+            54.7839,
+            863.1009
+          ],
+          [
+            60.8472,
+            711.5683
+          ],
+          [
+            65.8081,
+            571.0164
+          ],
+          [
+            70.769,
+            491.9559
+          ],
+          [
+            74.0762,
+            404.1109
+          ],
+          [
+            76.0054,
+            298.6969
+          ],
+          [
+            -0.8881,
+            191.0868
+          ],
+          [
+            -8.8806,
+            144.9682
+          ],
+          [
+            0.2144,
+            105.4379
+          ]
+        ],
+        "label_angle": 0.0,
+        "label_size": 9.0,
+        "label_values": []
+      },
+      "visible": true,
+      "processing": {
+        "unit_to": "degC",
+        "dim_scale": {
+          "plev": {
+            "factor": 0.01,
+            "units": "hPa"
+          }
+        }
+      },
+      "sync_time": true,
+      "view": "section",
+      "axes": {
+        "x": "lat",
+        "y": "plev"
+      },
+      "grid_file": "",
+      "picks": {
+        "lon": {
+          "how": "all",
+          "index": 0,
+          "start": 0,
+          "stop": 143
+        }
+      },
+      "where": {
+        "mode": "pick",
+        "lat0": -90.0,
+        "lat1": 90.0,
+        "lon0": -180.0,
+        "lon1": 180.0,
+        "lat": 0.0,
+        "lon": 0.0
+      },
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "79e40dd95e",
+      "file_from": "",
+      "rel_path": "../../data/ta_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc"
+    }
+  ],
+  "map": {
+    "name": "",
+    "projection": "PlateCarree",
+    "params": {
+      "central_longitude": 0.0
+    },
+    "zoom": 1.0,
+    "ox": 0.0,
+    "oy": 0.0,
+    "region": null,
+    "content": {
+      "circular": false,
+      "edge": {
+        "shape": "view",
+        "lon0": -30.0,
+        "lon1": 60.0,
+        "lat0": 30.0,
+        "lat1": 80.0,
+        "frame": "plain",
+        "colors": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "width": 5.0,
+        "step": 10.0,
+        "outline_color": null,
+        "outline_width": 1.0,
+        "figure_color": null,
+        "ring": []
+      },
+      "coastlines": true,
+      "borders": false,
+      "lakes": false,
+      "rivers": false,
+      "gridlines": true,
+      "labels": true,
+      "capitals": false,
+      "cities": false,
+      "named_cities": false,
+      "daynight": false,
+      "night": {
+        "when": null,
+        "shade": 0.4,
+        "lights": false,
+        "lights_opacity": 1.0,
+        "lights_detail": null,
+        "layer": "shading",
+        "top": false
+      },
+      "background": "none",
+      "scale": "110m",
+      "style": "light",
+      "grid": {
+        "mode": "auto",
+        "lons": [],
+        "lats": [],
+        "top": false,
+        "max_lat": 90.0,
+        "marked": []
+      },
+      "label_style": {
+        "size": 8.0,
+        "weight": "normal",
+        "style": "normal",
+        "family": "sans-serif",
+        "color": null,
+        "sides": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": true
+        },
+        "pad_lon": 5.0,
+        "pad_lat": 6.0,
+        "place": "edges",
+        "along_lons": [
+          0.0
+        ],
+        "along_lats": [
+          0.0
+        ],
+        "lon_format": "ew",
+        "lat_format": "ns",
+        "box": "auto",
+        "box_color": null,
+        "box_edge": null,
+        "box_edge_width": 0.5,
+        "box_alpha": 0.75,
+        "zorder": 7.0,
+        "lats_from": null,
+        "lats_to": null,
+        "lats_every": null,
+        "lons_from": null,
+        "lons_to": null,
+        "lons_every": null,
+        "hand_axis": "",
+        "hand_snap": "line",
+        "hand_step": 10.0
+      },
+      "fill": {
+        "land": null,
+        "ocean": null,
+        "lakes": null
+      },
+      "countries": {
+        "mode": "land",
+        "colors": {},
+        "names": {}
+      },
+      "city_style": {
+        "min_pop": 1000000,
+        "marker": "o",
+        "size": 5.0,
+        "scale": false,
+        "color": null,
+        "edge": null,
+        "edge_width": 0.5,
+        "alpha": 0.9,
+        "labels": false,
+        "label_size": 7.0,
+        "label_color": null,
+        "label_bg": "none",
+        "label_bg_color": null,
+        "label_bg_alpha": 0.8,
+        "names": []
+      },
+      "shapes": [],
+      "shapes_great_circle": false,
+      "relief_scale": null,
+      "line_scale": null,
+      "fill_scale": null,
+      "lines": {
+        "coastlines": {
+          "color": null,
+          "width": 0.7
+        },
+        "borders": {
+          "color": null,
+          "width": 0.5
+        },
+        "lakes": {
+          "color": null,
+          "width": 0.3
+        },
+        "rivers": {
+          "color": null,
+          "width": 0.5
+        },
+        "gridlines": {
+          "color": null,
+          "width": 0.6,
+          "style": "--"
+        }
+      }
+    }
+  },
+  "figure": {
+    "show_map": true,
+    "show_overlays": true,
+    "overlay": {
+      "land": false,
+      "ocean": false
+    },
+    "axes": {
+      "xlabel": "",
+      "ylabel": "",
+      "size": 10.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90
+    },
+    "titles": {
+      "left": "",
+      "center": "",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "legend": {
+      "show": "off",
+      "loc": "best",
+      "title": "",
+      "font_size": 12.0,
+      "text_color": null,
+      "frame": true,
+      "face": null,
+      "edge": null,
+      "alpha": 0.85,
+      "ncol": 1,
+      "x": 0.02,
+      "y": 0.98,
+      "pad": 0.4,
+      "spacing": 0.5,
+      "edge_width": 0.8,
+      "width": 0.0,
+      "key_length": 2.0,
+      "key_height": 0.7
+    },
+    "marks": [],
+    "annotations": [],
+    "thin": true,
+    "stride": 1,
+    "section": {
+      "y_invert": "yes",
+      "y_log": false,
+      "x_log": false,
+      "grid": "auto",
+      "y_split": 300.0,
+      "y_split_share": 0.5,
+      "y_split_style": "",
+      "y_split_color": "#000000",
+      "y_split_width": 0.8,
+      "x_min": null,
+      "x_max": null,
+      "y_min": null,
+      "y_max": null,
+      "xlabel": "{none}",
+      "ylabel": "Pressure (hPa)",
+      "grid_color": null,
+      "grid_width": 0.5,
+      "grid_style": "-",
+      "grid_alpha": null,
+      "x_step": null,
+      "y_step": null,
+      "x_from": null,
+      "y_from": null,
+      "x_at": [],
+      "y_at": [],
+      "x_at_text": "",
+      "y_at_text": "",
+      "label_size": 10.0,
+      "label_weight": "normal",
+      "label_style": "normal",
+      "label_pad": 4.0,
+      "label_color": null,
+      "ylabel_pad": null,
+      "xlabel_size": 12.0,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": 12.0,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90,
+      "tick_size": 12.0,
+      "label_lat_format": "signed",
+      "label_lon_format": "360",
+      "figure_color": null,
+      "tick_dir": "out",
+      "tick_length": null,
+      "tick_width": null,
+      "ticks_top": true,
+      "ticks_right": true,
+      "minor": "off",
+      "minor_n": 4,
+      "minor_length": null,
+      "grid_minor": false,
+      "y_tick_dir": "out",
+      "y_tick_length": null,
+      "y_tick_width": null,
+      "y_minor": "count",
+      "y_minor_n": 1,
+      "y_minor_length": null,
+      "y_grid_minor": false
+    },
+    "section_titles": {
+      "left": "",
+      "center": "",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "aspect": null
+  }
+}

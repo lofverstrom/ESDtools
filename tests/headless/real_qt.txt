@@ -1,0 +1,67 @@
+# The headless checks that also run on the real Qt (off screen), in the CI:
+#   python tests/headless/run_all.py --real-qt
+# One check per line (a file name, and its argument if it takes one).
+# To see which others pass: python tests/headless/run_all.py --real-qt --all
+
+analysis_bridge_test.py
+analysis_circulation_test.py
+analysis_code_test.py
+analysis_data_test.py
+analysis_derivatives_test.py
+analysis_embed_test.py
+analysis_meanstate_test.py
+analysis_memory_test.py
+analysis_regrid_test.py
+analysis_relations_test.py
+analysis_run_test.py
+analysis_spectral_test.py
+analysis_sweep_test.py
+analysis_test.py
+analysis_timeseries_test.py
+analysis_topics_test.py
+analysis_vertical_test.py
+auto_values_test.py
+calendar_test.py
+canvas_test.py
+colorbar_card_test.py
+cvd_test.py
+draw_test.py
+figure_tab_test.py
+grid_options_test.py
+hatch_cvd_test.py
+hatch_test.py
+layer_test.py
+main_test.py
+monthly_test.py
+numbers_test.py
+page_test.py light
+panel_test.py
+preprocess_calc_test.py
+reference_test.py
+resets_test.py
+responsiveness_test.py
+script_import_test.py
+seen_as_test.py
+shell_test.py
+sketch_studio_test.py
+startup_imports_test.py
+startup_test.py
+steps_test.py
+studios_test.py projection_studio
+studios_test.py colormap_studio
+theme_builder_test.py
+tools_test.py
+workspace_test.py
+studio_smoke.py
+themecheck.py light
+themecheck.py dark
+themecheck.py afterglow
+colormap_studio_test.py
+contours_test.py
+exercise_test.py
+figure_text_test.py
+find_extremes_test.py
+legend_test.py
+load_data_test.py
+folding_test.py
+locks_test.py

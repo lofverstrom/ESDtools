@@ -1,0 +1,190 @@
+{
+  "format": "ESD tools plot",
+  "version": 1,
+  "app_version": "1.0.0",
+  "saved": "2026-12-21T15:32:46",
+  "layers": [],
+  "map": {
+    "name": "",
+    "projection": "SouthPolarStereo",
+    "params": {
+      "central_longitude": 0.0,
+      "true_scale_latitude": -71.0
+    },
+    "zoom": 13.889719378974718,
+    "ox": 0.0,
+    "oy": 0.0,
+    "region": "Antarctica",
+    "content": {
+      "circular": true,
+      "edge": {
+        "shape": "view",
+        "lon0": -30.0,
+        "lon1": 60.0,
+        "lat0": 30.0,
+        "lat1": 80.0,
+        "frame": "plain",
+        "colors": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "width": 5.0,
+        "step": 10.0,
+        "outline_color": "#1F3A5F",
+        "outline_width": 1.4,
+        "figure_color": null,
+        "ring": []
+      },
+      "coastlines": true,
+      "borders": false,
+      "lakes": false,
+      "rivers": false,
+      "gridlines": true,
+      "labels": true,
+      "capitals": false,
+      "cities": false,
+      "named_cities": false,
+      "daynight": false,
+      "night": {
+        "when": null,
+        "shade": 0.4,
+        "lights": false,
+        "lights_opacity": 1.0,
+        "lights_detail": null,
+        "layer": "shading",
+        "top": false
+      },
+      "background": "fill",
+      "scale": "110m",
+      "style": "light",
+      "grid": {
+        "mode": "manual",
+        "lons": [
+          -180.0,
+          -150.0,
+          -120.0,
+          -90.0,
+          -60.0,
+          -30.0,
+          0.0,
+          30.0,
+          60.0,
+          90.0,
+          120.0,
+          150.0
+        ],
+        "lats": [
+          -80.0,
+          -70.0,
+          -60.0,
+          -50.0
+        ],
+        "top": false,
+        "max_lat": 90.0,
+        "marked": []
+      },
+      "label_style": {
+        "size": 8.0,
+        "weight": "bold",
+        "style": "normal",
+        "family": "sans-serif",
+        "color": "#1F3A5F",
+        "sides": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": true
+        },
+        "pad_lon": 5.0,
+        "pad_lat": 6.0,
+        "place": "inside",
+        "along_lons": [
+          0.0
+        ],
+        "along_lats": [
+          0.0
+        ],
+        "lon_format": "ew",
+        "lat_format": "ns",
+        "box": "halo",
+        "box_color": null,
+        "box_edge": null,
+        "box_edge_width": 0.5,
+        "box_alpha": 0.75,
+        "zorder": 7.0,
+        "lats_from": null,
+        "lats_to": null,
+        "lats_every": null,
+        "lons_from": null,
+        "lons_to": null,
+        "lons_every": null,
+        "hand_axis": "",
+        "hand_snap": "line",
+        "hand_step": 10.0
+      },
+      "fill": {
+        "land": "#F4F7FA",
+        "ocean": "#9EC3DA",
+        "lakes": "#9EC3DA"
+      },
+      "countries": {
+        "mode": "land",
+        "colors": {},
+        "names": {}
+      },
+      "city_style": {
+        "min_pop": 1000000,
+        "marker": "o",
+        "size": 5.0,
+        "scale": false,
+        "color": null,
+        "edge": null,
+        "edge_width": 0.5,
+        "alpha": 0.9,
+        "labels": false,
+        "label_size": 7.0,
+        "label_color": null,
+        "label_bg": "none",
+        "label_bg_color": null,
+        "label_bg_alpha": 0.8,
+        "names": []
+      },
+      "shapes": [],
+      "shapes_great_circle": false,
+      "relief_scale": null,
+      "line_scale": null,
+      "fill_scale": null,
+      "lines": {
+        "coastlines": {
+          "color": "#4D6E86",
+          "width": 0.6
+        },
+        "borders": {
+          "color": null,
+          "width": 0.5
+        },
+        "lakes": {
+          "color": null,
+          "width": 0.3
+        },
+        "rivers": {
+          "color": null,
+          "width": 0.5
+        },
+        "gridlines": {
+          "color": "#FFFFFF",
+          "width": 0.7,
+          "style": "-"
+        }
+      }
+    }
+  },
+  "figure": {
+    "titles": {
+      "left": "",
+      "right": "",
+      "center": "Labels inside a round map",
+      "color": "#1F3A5F"
+    }
+  }
+}
