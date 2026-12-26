@@ -4,6 +4,7 @@ What changed in each release of ESD tools. The newest is at the top.
 (The format follows [Keep a Changelog](https://keepachangelog.com); version
 numbers follow [Semantic Versioning](https://semver.org).)
 
+## [unreleased]
 ## [1.0.0]
 
 ### Added
