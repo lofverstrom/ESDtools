@@ -1,0 +1,871 @@
+{
+  "format": "ESD tools plot",
+  "version": 1,
+  "app_version": "1.0.0",
+  "saved": "2026-12-21T16:24:57",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "auto_named": true,
+      "path": "",
+      "variable": "",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "filled",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {},
+      "visible": true,
+      "processing": {},
+      "sync_time": true,
+      "view": "map",
+      "axes": {},
+      "grid_file": "",
+      "picks": {},
+      "where": {},
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "ce038e8450",
+      "file_from": "",
+      "rel_path": ""
+    }
+  ],
+  "map": {
+    "name": "",
+    "projection": "EqualEarth",
+    "params": {
+      "central_longitude": 11.104
+    },
+    "zoom": 1.0,
+    "ox": 0.0,
+    "oy": 0.0,
+    "region": null,
+    "content": {
+      "circular": false,
+      "edge": {
+        "shape": "view",
+        "lon0": -30.0,
+        "lon1": 60.0,
+        "lat0": 30.0,
+        "lat1": 80.0,
+        "frame": "plain",
+        "colors": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "width": 5.0,
+        "step": 10.0,
+        "outline_color": null,
+        "outline_width": 1.0,
+        "figure_color": null,
+        "ring": []
+      },
+      "coastlines": true,
+      "borders": true,
+      "lakes": false,
+      "rivers": false,
+      "gridlines": true,
+      "labels": true,
+      "capitals": false,
+      "cities": false,
+      "named_cities": true,
+      "daynight": false,
+      "night": {
+        "when": null,
+        "shade": 0.4,
+        "lights": false,
+        "lights_opacity": 1.0,
+        "lights_detail": null,
+        "layer": "shading",
+        "top": false
+      },
+      "background": "fill",
+      "scale": "110m",
+      "style": "light",
+      "grid": {
+        "mode": "auto",
+        "lons": [],
+        "lats": [],
+        "top": false,
+        "max_lat": 90.0,
+        "marked": []
+      },
+      "label_style": {
+        "size": 8.0,
+        "weight": "normal",
+        "style": "normal",
+        "family": "sans-serif",
+        "color": null,
+        "sides": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": true
+        },
+        "pad_lon": 5.0,
+        "pad_lat": 6.0,
+        "place": "edges",
+        "along_lons": [
+          0.0
+        ],
+        "along_lats": [
+          0.0
+        ],
+        "lon_format": "ew",
+        "lat_format": "ns",
+        "box": "auto",
+        "box_color": null,
+        "box_edge": null,
+        "box_edge_width": 0.5,
+        "box_alpha": 0.75,
+        "zorder": 7.0,
+        "lats_from": null,
+        "lats_to": null,
+        "lats_every": null,
+        "lons_from": null,
+        "lons_to": null,
+        "lons_every": null,
+        "hand_axis": "",
+        "hand_snap": "line",
+        "hand_step": 10.0
+      },
+      "fill": {
+        "land": null,
+        "ocean": null,
+        "lakes": null
+      },
+      "countries": {
+        "mode": "land",
+        "colors": {
+          "SWE": "#D25215",
+          "USA": "#1068F8"
+        },
+        "names": {
+          "SWE": "Sweden",
+          "USA": "United States"
+        }
+      },
+      "city_style": {
+        "min_pop": 1000000,
+        "marker": "o",
+        "size": 10.0,
+        "scale": false,
+        "color": "#D4D4D4",
+        "edge": "#000000",
+        "edge_width": 0.5,
+        "alpha": 0.9,
+        "labels": false,
+        "label_size": 7.0,
+        "label_color": null,
+        "label_bg": "none",
+        "label_bg_color": null,
+        "label_bg_alpha": 0.8,
+        "names": [
+          "Perth",
+          "London",
+          "Tucson"
+        ]
+      },
+      "shapes": [],
+      "shapes_great_circle": false,
+      "relief_scale": null,
+      "line_scale": null,
+      "fill_scale": null,
+      "lines": {
+        "coastlines": {
+          "color": null,
+          "width": 0.7
+        },
+        "borders": {
+          "color": null,
+          "width": 0.5
+        },
+        "lakes": {
+          "color": null,
+          "width": 0.3
+        },
+        "rivers": {
+          "color": null,
+          "width": 0.5
+        },
+        "gridlines": {
+          "color": null,
+          "width": 0.6,
+          "style": "--"
+        }
+      }
+    }
+  },
+  "figure": {
+    "show_map": true,
+    "show_overlays": true,
+    "overlay": {
+      "land": false,
+      "ocean": false
+    },
+    "axes": {
+      "xlabel": "",
+      "ylabel": "",
+      "size": 10.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90
+    },
+    "titles": {
+      "left": "",
+      "center": "Try changing the map projection",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "legend": {
+      "show": "off",
+      "loc": "best",
+      "title": "",
+      "font_size": 12.0,
+      "text_color": null,
+      "frame": true,
+      "face": null,
+      "edge": null,
+      "alpha": 0.85,
+      "ncol": 1,
+      "x": 0.02,
+      "y": 0.98,
+      "pad": 0.4,
+      "spacing": 0.5,
+      "edge_width": 0.8,
+      "width": 0.0,
+      "key_length": 2.0,
+      "key_height": 0.7
+    },
+    "marks": [],
+    "annotations": [
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -13.0286,
+            -71.7762
+          ]
+        ],
+        "size": [
+          2322.2
+        ],
+        "name": "Circle 1",
+        "edge": "#1E0B96",
+        "width": 1.5,
+        "style": "-",
+        "fill": "#6E9CDD",
+        "fill_alpha": 0.2,
+        "visible": true
+      },
+      {
+        "kind": "ellipse",
+        "points": [
+          [
+            46.7169,
+            -22.6384
+          ]
+        ],
+        "size": [
+          16.3445,
+          17.815
+        ],
+        "name": "Oval 1",
+        "edge": "#127738",
+        "width": 1.5,
+        "style": "-",
+        "fill": "#89BC6A",
+        "fill_alpha": 0.2,
+        "visible": true
+      },
+      {
+        "kind": "rect",
+        "points": [
+          [
+            -158.0106,
+            -40.066
+          ],
+          [
+            -87.3112,
+            -11.7498
+          ]
+        ],
+        "size": [],
+        "name": "Rectangle 1",
+        "edge": "#E4572E",
+        "width": 1.5,
+        "style": "-",
+        "fill": "#E4572E",
+        "fill_alpha": 0.2,
+        "visible": true
+      },
+      {
+        "kind": "polygon",
+        "points": [
+          [
+            -38.1861,
+            40.6625
+          ],
+          [
+            -84.8825,
+            18.251
+          ],
+          [
+            -86.355,
+            -13.9997
+          ],
+          [
+            -35.4545,
+            -19.5082
+          ],
+          [
+            -2.8665,
+            -18.1029
+          ],
+          [
+            -42.7782,
+            0.0439
+          ],
+          [
+            -15.8728,
+            21.7298
+          ]
+        ],
+        "size": [],
+        "name": "Polygon 1",
+        "edge": "#8D1DF8",
+        "width": 1.5,
+        "style": "-",
+        "fill": "#DBC8EB",
+        "fill_alpha": 0.2,
+        "visible": true,
+        "great_circle": true,
+        "smooth": [
+          0,
+          2
+        ]
+      },
+      {
+        "kind": "text",
+        "name": "Text 1",
+        "visible": true,
+        "points": [
+          [
+            -18.94079,
+            -65.42513
+          ]
+        ],
+        "size": [],
+        "text": "Circle",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 2",
+        "visible": true,
+        "points": [
+          [
+            -61.53312,
+            6.93863
+          ]
+        ],
+        "size": [],
+        "text": "Polygon",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 3",
+        "visible": true,
+        "points": [
+          [
+            -120.09539,
+            -26.67173
+          ]
+        ],
+        "size": [],
+        "text": "Rectangle",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "arrow",
+        "name": "Arrow 1",
+        "visible": true,
+        "points": [
+          [
+            144.60567,
+            15.35513
+          ],
+          [
+            106.5389,
+            32.38323
+          ]
+        ],
+        "size": [],
+        "color": "#1B2638",
+        "width": 2.0,
+        "style": "-",
+        "head": 12.0,
+        "great_circle": true
+      },
+      {
+        "kind": "text",
+        "name": "Text 4",
+        "visible": true,
+        "points": [
+          [
+            45.61148,
+            -29.13324
+          ]
+        ],
+        "size": [],
+        "text": "Oval",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 5",
+        "visible": true,
+        "points": [
+          [
+            153.44162,
+            25.25928
+          ]
+        ],
+        "size": [],
+        "text": "Arrow",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 6",
+        "visible": true,
+        "points": [
+          [
+            127.21164,
+            -39.34671
+          ]
+        ],
+        "size": [],
+        "text": "Perth",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 7",
+        "visible": true,
+        "points": [
+          [
+            -25.53906,
+            49.04482
+          ]
+        ],
+        "size": [],
+        "text": "London",
+        "fontsize": 12.0,
+        "color": "#1B2638",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 9",
+        "visible": true,
+        "points": [
+          [
+            -127.75863,
+            32.94666
+          ]
+        ],
+        "size": [],
+        "text": "Tucson",
+        "fontsize": 8.0,
+        "color": "#3D2A03",
+        "bold": false,
+        "italic": true,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "box",
+        "box_color": "#FFFFFF",
+        "box_edge": "#000000",
+        "box_alpha": 0.85,
+        "box_width": 1.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 10",
+        "visible": true,
+        "points": [
+          [
+            21.18494,
+            13.92923
+          ]
+        ],
+        "size": [],
+        "text": "Straight\\n line",
+        "fontsize": 12.0,
+        "color": "#3D2A03",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "box",
+        "box_color": "#FFFFFF",
+        "box_edge": "#000000",
+        "box_alpha": 0.85,
+        "box_width": 1.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "Text 8",
+        "visible": true,
+        "points": [
+          [
+            71.45992,
+            38.46292
+          ]
+        ],
+        "size": [],
+        "text": "Great\\n circle",
+        "fontsize": 12.0,
+        "color": "#FA6E1C",
+        "bold": false,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "box",
+        "box_color": "#FFFFFF",
+        "box_edge": "#000000",
+        "box_alpha": 0.85,
+        "box_width": 3.0,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "line",
+        "points": [
+          [
+            115.8381,
+            -31.9531
+          ],
+          [
+            -0.1187,
+            51.5019
+          ]
+        ],
+        "size": [],
+        "name": "Perth \u2013 London",
+        "edge": "#FA6E1C",
+        "width": 2.0,
+        "style": "-",
+        "fill": "none",
+        "fill_alpha": 0.2,
+        "visible": true,
+        "great_circle": true,
+        "smooth": []
+      },
+      {
+        "kind": "line",
+        "points": [
+          [
+            117.8381,
+            -33.9531
+          ],
+          [
+            1.8813,
+            49.5019
+          ]
+        ],
+        "size": [],
+        "name": "Perth \u2013 London copy",
+        "edge": "#000000",
+        "width": 2.0,
+        "style": "-",
+        "fill": "none",
+        "fill_alpha": 0.2,
+        "visible": true,
+        "great_circle": false,
+        "smooth": []
+      }
+    ],
+    "thin": true,
+    "stride": 1,
+    "section": {
+      "y_invert": "auto",
+      "y_log": false,
+      "x_log": false,
+      "grid": "auto",
+      "y_split": null,
+      "y_split_share": 0.5,
+      "y_split_style": "",
+      "y_split_color": null,
+      "y_split_width": 0.8,
+      "x_min": null,
+      "x_max": null,
+      "y_min": null,
+      "y_max": null,
+      "xlabel": "",
+      "ylabel": "",
+      "grid_color": null,
+      "grid_width": 0.5,
+      "grid_style": "-",
+      "grid_alpha": null,
+      "x_step": null,
+      "y_step": null,
+      "x_from": null,
+      "y_from": null,
+      "x_at": [],
+      "y_at": [],
+      "x_at_text": "",
+      "y_at_text": "",
+      "label_size": 10.0,
+      "label_weight": "normal",
+      "label_style": "normal",
+      "label_pad": 4.0,
+      "label_color": null,
+      "ylabel_pad": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90,
+      "tick_size": 9.0,
+      "tick_dir": "out",
+      "tick_length": null,
+      "tick_width": null,
+      "ticks_top": false,
+      "ticks_right": false,
+      "minor": "off",
+      "minor_n": 4,
+      "minor_length": null,
+      "grid_minor": false,
+      "y_tick_dir": null,
+      "y_tick_length": null,
+      "y_tick_width": null,
+      "y_minor": null,
+      "y_minor_n": null,
+      "y_minor_length": null,
+      "y_grid_minor": null
+    },
+    "section_titles": {
+      "left": "",
+      "center": "",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "aspect": null
+  }
+}

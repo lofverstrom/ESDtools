@@ -1,0 +1,36 @@
+# How to cite ESD tools. GitHub shows it as "Cite this repository", and
+# Zenodo reads it when a release is archived.
+# The same reference is in the apps' "How to cite" pages
+# (src/esdtools/app/cp_citation.py): change both together.
+cff-version: 1.2.0
+message: "If you use ESD tools in your work, please cite it as below."
+type: software
+title: "ESD tools"
+abstract: >-
+  ESD tools is a set of apps for looking at climate and Earth-system model
+  data, in one Python package: Plot Studio (maps, sections, Hovmöller
+  diagrams, time series and movies of NetCDF, GRIB, binary, NumPy and table
+  data), Projection Studio, Colormap Studio, Climate Analysis and Sketch
+  Studio. Every figure can be exported as a Python script.
+authors:
+  - family-names: Lofverstrom
+    given-names: Marcus
+    affiliation: University of Arizona
+    orcid: "https://orcid.org/0000-0002-8016-865X"
+version: 1.0.0
+date-released: "2026-12-22"
+license: Apache-2.0
+repository-code: "https://github.com/lofverstrom/ESDtools"
+doi: 10.5281/zenodo.25507638
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25507638
+    description: "The release archived on Zenodo"
+keywords:
+  - climate
+  - earth system model
+  - netCDF
+  - visualization
+  - maps
+  - colormaps
+  - education

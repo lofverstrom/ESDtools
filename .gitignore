@@ -1,0 +1,32 @@
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.DS_Store
+# data and outputs stay out of the repository
+*.nc
+*.nc4
+*.grib
+*.zarr/
+*.mp4
+*.gif
+.gui_smoke/
+
+# Jupyter's autosaved copies of notebooks
+.ipynb_checkpoints/
+profile_report.txt
+cold_start_report.txt
+Claude outputs/
+
+# kept on the author's computer, not in the repository
+old_ideas/
+GreenlandFire.json
+imports.txt
+
+# a virtual environment (scripts/install.sh --pip)
+.venv/
+venv/
+

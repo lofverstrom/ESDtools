@@ -1,0 +1,269 @@
+{
+  "format": "ESD tools plot",
+  "version": 1,
+  "app_version": "1.0.0",
+  "saved": "2026-12-21T23:15:44",
+  "layers": [
+    {
+      "name": "Temperature",
+      "auto_named": false,
+      "path": "../../data/tas_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc",
+      "variable": "tas",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "filled",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {
+        "cmap": "RdBu",
+        "reverse": true,
+        "range": "manual",
+        "levels_text": "-2.5:0.25:2.5",
+        "levels_as": "edges",
+        "cbar_ticks": "-2.5:0.5:2.5",
+        "cbar_label": "Temperature at the equator minus its annual mean (\u00b0C)"
+      },
+      "visible": true,
+      "processing": {
+        "unit_to": "degC",
+        "anomaly": "time"
+      },
+      "sync_time": true,
+      "view": "hovmoller",
+      "axes": {
+        "y": "lon"
+      },
+      "grid_file": "",
+      "picks": {},
+      "where": {
+        "mode": "region",
+        "lat0": -2.0,
+        "lat1": 2.0,
+        "lon0": 120.0,
+        "lon1": 280.0,
+        "lat": 0.0,
+        "lon": 0.0
+      },
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "b155d68e5d",
+      "file_from": "",
+      "rel_path": "../../data/tas_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc"
+    },
+    {
+      "name": "Zero",
+      "auto_named": false,
+      "path": "../../data/tas_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc",
+      "variable": "tas",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "contour",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {
+        "range": "manual",
+        "levels_text": "0",
+        "color": "#111111",
+        "linewidth": 1.0
+      },
+      "visible": true,
+      "processing": {
+        "unit_to": "degC",
+        "anomaly": "time"
+      },
+      "sync_time": true,
+      "view": "hovmoller",
+      "axes": {
+        "y": "lon"
+      },
+      "grid_file": "",
+      "picks": {},
+      "where": {
+        "mode": "region",
+        "lat0": -2.0,
+        "lat1": 2.0,
+        "lon0": 120.0,
+        "lon1": 280.0,
+        "lat": 0.0,
+        "lon": 0.0
+      },
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "35cb5650d6",
+      "file_from": "",
+      "rel_path": "../../data/tas_Amon_CESM2-FV2_piControl_r1i1p1f1_gn_040101-050012.ltm.nc"
+    }
+  ],
+  "map": {
+    "name": "",
+    "projection": "PlateCarree",
+    "params": {
+      "central_longitude": 0.0
+    },
+    "zoom": 1.0,
+    "ox": 0.0,
+    "oy": 0.0,
+    "region": null,
+    "content": {
+      "circular": false,
+      "edge": {
+        "shape": "view",
+        "lon0": -30.0,
+        "lon1": 60.0,
+        "lat0": 30.0,
+        "lat1": 80.0,
+        "frame": "plain",
+        "colors": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "width": 5.0,
+        "step": 10.0,
+        "outline_color": null,
+        "outline_width": 1.0,
+        "figure_color": null,
+        "ring": []
+      },
+      "coastlines": true,
+      "borders": false,
+      "lakes": false,
+      "rivers": false,
+      "gridlines": true,
+      "labels": true,
+      "capitals": false,
+      "cities": false,
+      "named_cities": false,
+      "daynight": false,
+      "night": {
+        "when": null,
+        "shade": 0.4,
+        "lights": false,
+        "lights_opacity": 1.0,
+        "lights_detail": null,
+        "layer": "shading",
+        "top": false
+      },
+      "background": "none",
+      "scale": "110m",
+      "style": "light",
+      "grid": {
+        "mode": "auto",
+        "lons": [],
+        "lats": [],
+        "top": false,
+        "max_lat": 90.0,
+        "marked": []
+      },
+      "label_style": {
+        "size": 8.0,
+        "weight": "normal",
+        "style": "normal",
+        "family": "sans-serif",
+        "color": null,
+        "sides": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": true
+        },
+        "pad_lon": 5.0,
+        "pad_lat": 6.0,
+        "place": "edges",
+        "along_lons": [
+          0.0
+        ],
+        "along_lats": [
+          0.0
+        ],
+        "lon_format": "ew",
+        "lat_format": "ns",
+        "box": "auto",
+        "box_color": null,
+        "box_edge": null,
+        "box_edge_width": 0.5,
+        "box_alpha": 0.75,
+        "zorder": 7.0,
+        "lats_from": null,
+        "lats_to": null,
+        "lats_every": null,
+        "lons_from": null,
+        "lons_to": null,
+        "lons_every": null,
+        "hand_axis": "",
+        "hand_snap": "line",
+        "hand_step": 10.0
+      },
+      "fill": {
+        "land": null,
+        "ocean": null,
+        "lakes": null
+      },
+      "countries": {
+        "mode": "land",
+        "colors": {},
+        "names": {}
+      },
+      "city_style": {
+        "min_pop": 1000000,
+        "marker": "o",
+        "size": 5.0,
+        "scale": false,
+        "color": null,
+        "edge": null,
+        "edge_width": 0.5,
+        "alpha": 0.9,
+        "labels": false,
+        "label_size": 7.0,
+        "label_color": null,
+        "label_bg": "none",
+        "label_bg_color": null,
+        "label_bg_alpha": 0.8,
+        "names": []
+      },
+      "shapes": [],
+      "shapes_great_circle": false,
+      "relief_scale": null,
+      "line_scale": null,
+      "fill_scale": null,
+      "lines": {
+        "coastlines": {
+          "color": null,
+          "width": 0.7
+        },
+        "borders": {
+          "color": null,
+          "width": 0.5
+        },
+        "lakes": {
+          "color": null,
+          "width": 0.3
+        },
+        "rivers": {
+          "color": null,
+          "width": 0.5
+        },
+        "gridlines": {
+          "color": null,
+          "width": 0.6,
+          "style": "--"
+        }
+      }
+    }
+  },
+  "figure": {
+    "titles": {
+      "left": "The equatorial Pacific's year",
+      "right": "The cold season starts in the east and moves west"
+    },
+    "section": {
+      "xlabel": "Month (January to December)",
+      "ylabel": "{none}",
+      "label_lon_format": "ew",
+      "tick_dir": "out",
+      "label_size": 11.0,
+      "tick_size": 10.0
+    }
+  }
+}

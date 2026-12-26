@@ -1,0 +1,856 @@
+{
+  "format": "ESD tools plot",
+  "version": 1,
+  "app_version": "1.0.0",
+  "saved": "2026-12-22T22:23:47",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "auto_named": true,
+      "path": "",
+      "variable": "",
+      "time_index": 0,
+      "level_index": null,
+      "plot_type": "filled",
+      "v_variable": "",
+      "vector_style": "quiver",
+      "settings": {},
+      "visible": true,
+      "processing": {},
+      "sync_time": true,
+      "view": "map",
+      "axes": {},
+      "grid_file": "",
+      "picks": {},
+      "where": {},
+      "time_blend": null,
+      "formulas": {},
+      "combine": {},
+      "uid": "dc4177e267",
+      "file_from": "",
+      "rel_path": ""
+    }
+  ],
+  "map": {
+    "name": "",
+    "projection": "NorthPolarStereo",
+    "params": {
+      "central_longitude": -42.0,
+      "true_scale_latitude": 70.0
+    },
+    "zoom": 34.157260588660684,
+    "ox": 1.746229827404022e-18,
+    "oy": -0.020257419220118037,
+    "region": null,
+    "content": {
+      "circular": false,
+      "edge": {
+        "shape": "view",
+        "lon0": -30.0,
+        "lon1": 60.0,
+        "lat0": 30.0,
+        "lat1": 80.0,
+        "frame": "plain",
+        "colors": [
+          "#000000",
+          "#FFFFFF"
+        ],
+        "width": 5.0,
+        "step": 10.0,
+        "outline_color": null,
+        "outline_width": 1.0,
+        "figure_color": null,
+        "ring": []
+      },
+      "coastlines": true,
+      "borders": false,
+      "lakes": false,
+      "rivers": false,
+      "gridlines": true,
+      "labels": true,
+      "capitals": false,
+      "cities": false,
+      "named_cities": false,
+      "daynight": false,
+      "night": {
+        "when": null,
+        "shade": 0.4,
+        "lights": false,
+        "lights_opacity": 1.0,
+        "lights_detail": null,
+        "layer": "shading",
+        "top": false
+      },
+      "background": "fill",
+      "scale": "50m",
+      "style": "light",
+      "grid": {
+        "mode": "auto",
+        "lons": [],
+        "lats": [],
+        "top": false,
+        "max_lat": 90.0,
+        "marked": []
+      },
+      "label_style": {
+        "size": 7.0,
+        "weight": "normal",
+        "style": "normal",
+        "family": "sans-serif",
+        "color": "#5F7A8E",
+        "sides": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": true
+        },
+        "pad_lon": 5.0,
+        "pad_lat": 6.0,
+        "place": "edges",
+        "along_lons": [
+          0.0
+        ],
+        "along_lats": [
+          0.0
+        ],
+        "lon_format": "ew",
+        "lat_format": "ns",
+        "box": "auto",
+        "box_color": null,
+        "box_edge": null,
+        "box_edge_width": 0.5,
+        "box_alpha": 0.75,
+        "zorder": 7.0,
+        "lats_from": null,
+        "lats_to": null,
+        "lats_every": null,
+        "lons_from": null,
+        "lons_to": null,
+        "lons_every": null,
+        "hand_axis": "",
+        "hand_snap": "line",
+        "hand_step": 10.0
+      },
+      "fill": {
+        "land": "#F7F9FB",
+        "ocean": "#C7DCEA",
+        "lakes": "#C7DCEA"
+      },
+      "countries": {
+        "mode": "land",
+        "colors": {},
+        "names": {}
+      },
+      "city_style": {
+        "min_pop": 1000000,
+        "marker": "o",
+        "size": 5.0,
+        "scale": false,
+        "color": null,
+        "edge": null,
+        "edge_width": 0.5,
+        "alpha": 0.9,
+        "labels": false,
+        "label_size": 7.0,
+        "label_color": null,
+        "label_bg": "none",
+        "label_bg_color": null,
+        "label_bg_alpha": 0.8,
+        "names": []
+      },
+      "shapes": [],
+      "shapes_great_circle": false,
+      "relief_scale": null,
+      "line_scale": null,
+      "fill_scale": null,
+      "lines": {
+        "coastlines": {
+          "color": "#5F7A8E",
+          "width": 0.6
+        },
+        "borders": {
+          "color": null,
+          "width": 0.5
+        },
+        "lakes": {
+          "color": null,
+          "width": 0.3
+        },
+        "rivers": {
+          "color": null,
+          "width": 0.5
+        },
+        "gridlines": {
+          "color": "#AFC3D3",
+          "width": 0.4,
+          "style": ":"
+        }
+      }
+    }
+  },
+  "figure": {
+    "show_map": true,
+    "show_overlays": true,
+    "overlay": {
+      "land": false,
+      "ocean": false
+    },
+    "axes": {
+      "xlabel": "",
+      "ylabel": "",
+      "size": 10.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90
+    },
+    "titles": {
+      "left": "A summer field campaign on the ice",
+      "center": "",
+      "right": "Plan of {date_now:%B %Y}",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "legend": {
+      "show": "off",
+      "loc": "best",
+      "title": "",
+      "font_size": 12.0,
+      "text_color": null,
+      "frame": true,
+      "face": null,
+      "edge": null,
+      "alpha": 0.85,
+      "ncol": 1,
+      "x": 0.02,
+      "y": 0.98,
+      "pad": 0.4,
+      "spacing": 0.5,
+      "edge_width": 0.8,
+      "width": 0.0,
+      "key_length": 2.0,
+      "key_height": 0.7
+    },
+    "marks": [],
+    "annotations": [
+      {
+        "kind": "rect",
+        "points": [
+          [
+            -48.0,
+            70.0
+          ],
+          [
+            -32.0,
+            76.5
+          ]
+        ],
+        "size": [],
+        "name": "Study area",
+        "edge": "#C0392B",
+        "width": 1.6,
+        "style": "--",
+        "fill": "#C0392B",
+        "fill_alpha": 0.08,
+        "visible": true
+      },
+      {
+        "kind": "text",
+        "name": "STUDY AREA",
+        "visible": true,
+        "points": [
+          [
+            -39.57545,
+            69.5736
+          ]
+        ],
+        "size": [],
+        "text": "STUDY AREA",
+        "fontsize": 9.0,
+        "color": "#C0392B",
+        "bold": true,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 2.5,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -38.46,
+            72.58
+          ]
+        ],
+        "size": [
+          100.0
+        ],
+        "name": "100 km round Summit",
+        "edge": "#1F4E79",
+        "width": 0.8,
+        "style": "-",
+        "fill": "#1F4E79",
+        "fill_alpha": 0.12,
+        "visible": true
+      },
+      {
+        "kind": "marker",
+        "name": "Summit",
+        "visible": true,
+        "points": [
+          [
+            -38.46,
+            72.58
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 9.0,
+        "color": "#1F4E79",
+        "edge": "#FFFFFF",
+        "width": 0.8,
+        "label": "Summit",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "right",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -51.06,
+            77.45
+          ]
+        ],
+        "size": [
+          100.0
+        ],
+        "name": "100 km round NEEM",
+        "edge": "#1F4E79",
+        "width": 0.8,
+        "style": "-",
+        "fill": "#1F4E79",
+        "fill_alpha": 0.12,
+        "visible": true
+      },
+      {
+        "kind": "marker",
+        "name": "NEEM",
+        "visible": true,
+        "points": [
+          [
+            -51.06,
+            77.45
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 9.0,
+        "color": "#1F4E79",
+        "edge": "#FFFFFF",
+        "width": 0.8,
+        "label": "NEEM",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "right",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -42.32,
+            75.1
+          ]
+        ],
+        "size": [
+          100.0
+        ],
+        "name": "100 km round NGRIP",
+        "edge": "#1F4E79",
+        "width": 0.8,
+        "style": "-",
+        "fill": "#1F4E79",
+        "fill_alpha": 0.12,
+        "visible": true
+      },
+      {
+        "kind": "marker",
+        "name": "NGRIP",
+        "visible": true,
+        "points": [
+          [
+            -42.32,
+            75.1
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 9.0,
+        "color": "#1F4E79",
+        "edge": "#FFFFFF",
+        "width": 0.8,
+        "label": "NGRIP",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "left",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -43.81,
+            65.18
+          ]
+        ],
+        "size": [
+          100.0
+        ],
+        "name": "100 km round DYE-3",
+        "edge": "#1F4E79",
+        "width": 0.8,
+        "style": "-",
+        "fill": "#1F4E79",
+        "fill_alpha": 0.12,
+        "visible": true
+      },
+      {
+        "kind": "marker",
+        "name": "DYE-3",
+        "visible": true,
+        "points": [
+          [
+            -43.81,
+            65.18
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 9.0,
+        "color": "#1F4E79",
+        "edge": "#FFFFFF",
+        "width": 0.8,
+        "label": "DYE-3",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "right",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -61.13,
+            77.18
+          ]
+        ],
+        "size": [
+          100.0
+        ],
+        "name": "100 km round Camp Century",
+        "edge": "#1F4E79",
+        "width": 0.8,
+        "style": "-",
+        "fill": "#1F4E79",
+        "fill_alpha": 0.12,
+        "visible": true
+      },
+      {
+        "kind": "marker",
+        "name": "Camp Century",
+        "visible": true,
+        "points": [
+          [
+            -61.13,
+            77.18
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 9.0,
+        "color": "#1F4E79",
+        "edge": "#FFFFFF",
+        "width": 0.8,
+        "label": "Camp Century",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "left",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "circle",
+        "points": [
+          [
+            -35.99,
+            75.63
+          ]
+        ],
+        "size": [
+          100.0
+        ],
+        "name": "100 km round EastGRIP",
+        "edge": "#1F4E79",
+        "width": 0.8,
+        "style": "-",
+        "fill": "#1F4E79",
+        "fill_alpha": 0.12,
+        "visible": true
+      },
+      {
+        "kind": "marker",
+        "name": "EastGRIP",
+        "visible": true,
+        "points": [
+          [
+            -35.99,
+            75.63
+          ]
+        ],
+        "size": [],
+        "marker": "^",
+        "msize": 9.0,
+        "color": "#1F4E79",
+        "edge": "#FFFFFF",
+        "width": 0.8,
+        "label": "EastGRIP",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "right",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      },
+      {
+        "kind": "line",
+        "points": [
+          [
+            -50.3491,
+            67.2426
+          ],
+          [
+            -39.5747,
+            72.2275
+          ]
+        ],
+        "size": [],
+        "name": "Flight to Summit",
+        "edge": "#EDAE49",
+        "width": 2.0,
+        "style": "--",
+        "fill": "none",
+        "fill_alpha": 0.2,
+        "visible": true,
+        "great_circle": true,
+        "smooth": []
+      },
+      {
+        "kind": "arrow",
+        "name": "Traverse",
+        "visible": true,
+        "points": [
+          [
+            -37.86118,
+            73.15369
+          ],
+          [
+            -36.52557,
+            74.97883
+          ]
+        ],
+        "size": [],
+        "color": "#6A3D9A",
+        "width": 2.2,
+        "style": "-",
+        "head": 11.0,
+        "great_circle": true
+      },
+      {
+        "kind": "ellipse",
+        "points": [
+          [
+            -49.6,
+            69.2
+          ]
+        ],
+        "size": [
+          3.5,
+          0.8
+        ],
+        "name": "Jakobshavn Isbr\u00e6",
+        "edge": "#C0392B",
+        "width": 1.0,
+        "style": "-",
+        "fill": "#C0392B",
+        "fill_alpha": 0.3,
+        "visible": true
+      },
+      {
+        "kind": "text",
+        "name": "Jakobshavn Isbr\u00e6",
+        "visible": true,
+        "points": [
+          [
+            -55.5,
+            69.2
+          ]
+        ],
+        "size": [],
+        "text": "Jakobshavn\nIsbr\u00e6",
+        "fontsize": 7.5,
+        "color": "#C0392B",
+        "bold": false,
+        "italic": true,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "halo",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 2.5,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "text",
+        "name": "GREENLAND ICE SHEET",
+        "visible": true,
+        "points": [
+          [
+            -43.52076,
+            79.4719
+          ]
+        ],
+        "size": [],
+        "text": "GREENLAND ICE SHEET",
+        "fontsize": 11.0,
+        "color": "#1F4E79",
+        "bold": true,
+        "italic": false,
+        "align": "center",
+        "rotation": 0.0,
+        "box": "none",
+        "box_color": "#FFFFFF",
+        "box_edge": "none",
+        "box_alpha": 0.85,
+        "box_width": 2.5,
+        "box_edge_width": 1.0,
+        "grid": "",
+        "grid_step": 10.0,
+        "grid_snap": "line",
+        "grid_lon_format": "ew",
+        "grid_lat_format": "ns",
+        "grid_free": false
+      },
+      {
+        "kind": "marker",
+        "name": "Kangerlussuaq",
+        "visible": true,
+        "points": [
+          [
+            -50.69,
+            67.01
+          ]
+        ],
+        "size": [],
+        "marker": "s",
+        "msize": 8.0,
+        "color": "#EDAE49",
+        "edge": "#1B2638",
+        "width": 0.8,
+        "label": "Kangerlussuaq",
+        "label_size": 8.5,
+        "label_color": "#1B2638",
+        "label_side": "left",
+        "label_box": true,
+        "label_box_color": "#FFFFFF",
+        "label_box_edge": "none",
+        "label_box_edge_width": 0.8,
+        "label_box_pad": 1.5
+      }
+    ],
+    "thin": true,
+    "stride": 1,
+    "section": {
+      "y_invert": "auto",
+      "y_log": false,
+      "x_log": false,
+      "grid": "auto",
+      "y_split": null,
+      "y_split_share": 0.5,
+      "y_split_style": "",
+      "y_split_color": null,
+      "y_split_width": 0.8,
+      "x_min": null,
+      "x_max": null,
+      "y_min": null,
+      "y_max": null,
+      "xlabel": "",
+      "ylabel": "",
+      "grid_color": null,
+      "grid_width": 0.5,
+      "grid_style": "-",
+      "grid_alpha": null,
+      "x_step": null,
+      "y_step": null,
+      "x_from": null,
+      "y_from": null,
+      "x_at": [],
+      "y_at": [],
+      "x_at_text": "",
+      "y_at_text": "",
+      "label_size": 10.0,
+      "label_weight": "normal",
+      "label_style": "normal",
+      "label_pad": 4.0,
+      "label_color": null,
+      "ylabel_pad": null,
+      "xlabel_size": null,
+      "xlabel_weight": "",
+      "xlabel_style": "",
+      "xlabel_family": "",
+      "xlabel_color": null,
+      "xlabel_dx": 0.0,
+      "xlabel_dy": 0.0,
+      "ylabel_size": null,
+      "ylabel_weight": "",
+      "ylabel_style": "",
+      "ylabel_family": "",
+      "ylabel_color": null,
+      "ylabel_dx": 0.0,
+      "ylabel_dy": 0.0,
+      "ylabel_rotation": 90,
+      "tick_size": 9.0,
+      "label_lat_format": "signed",
+      "label_lon_format": "360",
+      "figure_color": null,
+      "tick_dir": "out",
+      "tick_length": null,
+      "tick_width": null,
+      "ticks_top": false,
+      "ticks_right": false,
+      "minor": "off",
+      "minor_n": 4,
+      "minor_length": null,
+      "grid_minor": false,
+      "y_tick_dir": null,
+      "y_tick_length": null,
+      "y_tick_width": null,
+      "y_minor": null,
+      "y_minor_n": null,
+      "y_minor_length": null,
+      "y_grid_minor": null
+    },
+    "section_titles": {
+      "left": "",
+      "center": "",
+      "right": "",
+      "size": 12.0,
+      "weight": "normal",
+      "style": "normal",
+      "color": null,
+      "pad_x": 0.0,
+      "pad": 4.0,
+      "left_size": null,
+      "left_weight": "",
+      "left_style": "",
+      "left_family": "",
+      "left_color": null,
+      "left_dx": 0.0,
+      "left_dy": 0.0,
+      "center_size": null,
+      "center_weight": "",
+      "center_style": "",
+      "center_family": "",
+      "center_color": null,
+      "center_dx": 0.0,
+      "center_dy": 0.0,
+      "right_size": null,
+      "right_weight": "",
+      "right_style": "",
+      "right_family": "",
+      "right_color": null,
+      "right_dx": 0.0,
+      "right_dy": 0.0
+    },
+    "aspect": null
+  }
+}

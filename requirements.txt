@@ -1,0 +1,20 @@
+# ESD tools' libraries for pip (python -m pip install -r requirements.txt).
+# conda (environment.yml) is the easier way: Cartopy, netCDF4 and PySide6 come
+# built for your system there. See INSTALL.md.
+PySide6>=6.5
+numpy
+scipy
+pandas
+xarray>=2023.1
+netCDF4
+h5netcdf          # netCDF-4 files with groups (ISSM ...) read without the netCDF4 crash
+cftime            # noleap / 360_day calendars (CESM, most CMIP output)
+matplotlib>=3.6
+cartopy
+shapely
+pillow
+dask              # optional: open a glob of files (atm_*.nc) as one dataset
+imageio-ffmpeg    # optional: MP4 movies (brings ffmpeg); GIF needs only Pillow
+openpyxl          # optional: Excel tables (.xlsx)
+psutil            # optional: Settings > CPU and memory
+pytest            # optional: python -m pytest tests

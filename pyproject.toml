@@ -1,0 +1,101 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esdtools"
+version = "1.0.0"
+description = "ESD tools (Earth System Dynamics tools): Plot Studio, maps, sections and movies of climate and Earth-system model data (NetCDF, GRIB, binary, NumPy, tables), with Projection Studio and Colormap Studio"
+readme = "README.md"
+license = {text = "Apache-2.0"}           # LICENSE; NOTICE lists the code borrowed
+requires-python = ">=3.11"
+authors = [{name = "Marcus Lofverstrom"}]      # as in CITATION.cff
+keywords = ["climate", "earth system", "netcdf", "maps", "colormaps", "xarray", "cartopy",
+            "visualization", "education"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Atmospheric Science",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = [
+    "PySide6>=6.5",
+    "numpy",
+    "xarray>=2023.1",
+    "netCDF4",
+    "cftime",
+    "matplotlib>=3.6",
+    "cartopy",
+    "scipy",                    # vector arrows regridded to a density (Cartopy's regrid_shape)
+    "pandas",
+    "shapely",                  # (with Cartopy) map shapes
+    "pillow",                   # (with matplotlib) pictures
+]
+
+[project.urls]
+Homepage = "https://github.com/lofverstrom/ESDtools"
+Source = "https://github.com/lofverstrom/ESDtools"
+Issues = "https://github.com/lofverstrom/ESDtools/issues"
+Changelog = "https://github.com/lofverstrom/ESDtools/blob/main/CHANGELOG.md"
+DOI = "https://doi.org/10.5281/zenodo.25507638"
+
+[project.optional-dependencies]
+multifile = ["dask"]            # open many files lazily as one dataset
+movies = ["imageio-ffmpeg"]     # MP4 movies (GIF needs only Pillow)
+# Climate Analysis regridding: scipy (cubic, curvilinear sources). xESMF (every
+# method, any grid) comes from conda-forge: conda install -c conda-forge xesmf
+regrid = ["scipy"]
+monitor = ["psutil"]           # Settings > CPU and memory: the live readout
+grib = ["cfgrib"]               # GRIB files (cfgrib needs eccodes: conda install -c conda-forge cfgrib)
+excel = ["openpyxl"]            # Excel tables (.xlsx)
+groups = ["h5netcdf"]           # netCDF-4 files with groups (ISSM ...) without the netCDF4 crash
+# Every optional library that pip installs well (scripts/install.sh --pip):
+all = ["dask", "imageio-ffmpeg", "psutil", "openpyxl", "h5netcdf"]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+plot-studio = "esdtools.app.window:main"
+plot-studio-apps = "esdtools.tools.launch:apps"
+projection-studio = "esdtools.tools.launch:projection_studio"
+colormap-studio = "esdtools.tools.launch:colormap_studio"
+climate-analysis = "esdtools.tools.launch:climate_analysis"
+theme-builder = "esdtools.tools.launch:theme_builder"
+sketch-studio = "esdtools.tools.launch:sketch_studio"
+esdtools = "esdtools.tools.launch:apps"     # every ESD tool, to pick from
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true          # the Studios' folders are plain modules, no __init__.py
+
+[tool.setuptools.package-data]
+"*" = ["*.svg", "*.png", "*.json", "*.md", "*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["tests/headless"]
+filterwarnings = [
+    # xarray's own netCDF4 writer under NumPy 2.5 (xarray/backends/netCDF4_.py),
+    # not ESD tools' code: gone with an xarray made for NumPy 2.5.
+    "ignore:Setting the shape on a NumPy array has been deprecated:DeprecationWarning:xarray",
+    # shapely, cutting a map's contours at its edge (see render/fields.py)
+    "ignore:invalid value encountered in create_collection:RuntimeWarning:shapely",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+# What `ruff check src tests` (and the GitHub run) looks for: syntax errors
+# (E9), names unused or undefined (F), a list or dict as a default argument
+# (B006: shared between calls), and zip() without strict= (B905: say whether
+# the two sequences must be as long as each other).
+select = ["E9", "F", "B006", "B905"]
