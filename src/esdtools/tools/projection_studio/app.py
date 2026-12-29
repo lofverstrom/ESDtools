@@ -28,7 +28,6 @@ import time
 import traceback
 from typing import Any, Dict, List, Optional, Tuple
 
-from esdtools.app import app_settings as prefs
 from esdtools.maps import citation as cite
 from esdtools.tools.map_workspace.workspace import MapWorkspace
 from esdtools.tools.registry import Registry, Tool
@@ -615,7 +614,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     QApplication.setOrganizationName("ProjectionStudio")
     app = QApplication(sys.argv[:1])
     prepare_application(app)
-    prefs.ScrollGuard.install(app)
+    from esdtools.ui.scroll_guard import ScrollGuard
+    ScrollGuard.install(app)
     missing = missing_dependencies()
     if missing:
         QMessageBox.critical(

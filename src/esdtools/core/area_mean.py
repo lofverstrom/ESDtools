@@ -9,7 +9,7 @@ shows, and how much of that area the significance dots mark. No Qt.
     m.text()                        "+1.23 °C · dots on 34 % of the area"
 
 Weights: each point counts by the area of its cell (core/preprocess.py's
-area_weights: a regular grid's rows by cos(latitude) x their width, a
+area_weights: a regular grid's rows by their latitude bands' areas, a
 curvilinear grid's cells worked out from its corners' neighbours, a mesh's
 points by cos(latitude)), so the many small cells near the poles don't count
 as much as the big ones at the equator. The area-weighted mean is the usual
@@ -98,12 +98,8 @@ def in_box(lon, lat, box: Sequence[float]) -> np.ndarray:
     lon0, lon1, lat0, lat1 = (float(v) for v in box)
     lon = np.asarray(lon, float)
     lat = np.asarray(lat, float)
-    if lon1 - lon0 >= 360.0:
-        inside_lon = np.ones(lon.shape, bool)
-    else:
-        span = (lon1 - lon0) % 360.0
-        inside_lon = ((lon - lon0) % 360.0) <= span + 1e-9
-    return inside_lon & (lat >= min(lat0, lat1) - 1e-9) & (lat <= max(lat0, lat1) + 1e-9)
+    from esdtools.core.geo import in_lon_range
+    return in_lon_range(lon, lon0, lon1) & (lat >= min(lat0, lat1) - 1e-9) & (lat <= max(lat0, lat1) + 1e-9)
 
 
 def _lon_lat(whole, shape) -> Tuple[np.ndarray, np.ndarray]:
@@ -152,22 +148,35 @@ def _weights(whole, shape, grid: tuple) -> np.ndarray:
     return w
 
 
-def _region(d, shape, box) -> Tuple[np.ndarray, np.ndarray]:
+def _region(d, shape, box, shapes=()) -> Tuple[np.ndarray, np.ndarray]:
     """(the flat indices of the points counted, their cell areas): those
-    with an area, inside `box` (None: all). Kept by grid and box."""
+    with an area, inside `box` (None: all) and in the standard regions
+    `shapes` (core/ref_regions.py), when given. Kept by grid and region."""
     whole = getattr(d, "whole", d)
     grid = _grid_key(whole.lon, whole.lat, shape)
-    key = (grid, None if box is None else tuple(round(float(v), 6) for v in box))
+    key = (grid, None if box is None else tuple(round(float(v), 6) for v in box),
+           tuple(shapes or ()))
     hit = _REGIONS.get(key)
     if hit is None:
         w = _weights(whole, shape, grid)
         ok = np.isfinite(w) & (w > 0)
-        if box is not None:
+        if box is not None or shapes:
             LON, LAT = _lon_lat(whole, shape)
+        if box is not None:
             ok &= in_box(LON, LAT, box)
+        if shapes:
+            from esdtools.core import ref_regions as RR
+            ok &= RR.inside(LON, LAT, list(shapes))
         at = np.flatnonzero(ok)
         hit = _keep(_REGIONS, _REGIONS_KEEP, key, (at, np.asarray(w).ravel()[at]))
     return hit
+
+
+def _shape_words(shapes) -> str:
+    if not shapes:
+        return ""
+    from esdtools.core import ref_regions as RR
+    return RR.words_of(list(shapes))
 
 
 def _at(values, at: np.ndarray) -> np.ndarray:
@@ -177,9 +186,11 @@ def _at(values, at: np.ndarray) -> np.ndarray:
     return np.asarray(values).ravel()[at].astype(float)
 
 
-def area_mean(d: Any, box: Optional[Sequence[float]] = None) -> Optional[AreaMean]:
+def area_mean(d: Any, box: Optional[Sequence[float]] = None,
+              shapes: Sequence[str] = ()) -> Optional[AreaMean]:
     """The area-weighted mean of layer `d` (a LayerData with a field: filled,
-    gridded or contour) over `box`, or None when there is nothing to average."""
+    gridded or contour) over `box` (and the standard regions `shapes`), or
+    None when there is nothing to average."""
     if getattr(d, "kind", "") not in ("filled", "gridded", "contour"):
         return None
     if getattr(d, "z", None) is None or getattr(d, "view", "map") != "map":
@@ -187,7 +198,7 @@ def area_mean(d: Any, box: Optional[Sequence[float]] = None) -> Optional[AreaMea
     whole = getattr(d, "whole", d)
     shape = np.shape(whole.z)
     try:
-        at, w = _region(d, shape, box)
+        at, w = _region(d, shape, box, shapes)
     except (TypeError, ValueError):
         return None
     z = _at(whole.z, at)
@@ -197,7 +208,8 @@ def area_mean(d: Any, box: Optional[Sequence[float]] = None) -> Optional[AreaMea
         return None
     value = float((z[ok] * w[ok]).sum() / total)
     out = AreaMean(layer=str(getattr(d, "name", "") or "the layer"), value=value,
-                   units=str(getattr(d, "units", "") or ""), region=lon_lat_words(box),
+                   units=str(getattr(d, "units", "") or ""),
+                   region=_shape_words(shapes) or lon_lat_words(box),
                    points=int(ok.sum()), index=int(getattr(d, "index", -1)))
     # Where the dots are (as render/fields.significance_spec marks them).
     p, sig = getattr(whole, "pvalue", None), getattr(d, "sig", None)

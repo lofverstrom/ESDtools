@@ -235,7 +235,7 @@ def check_copy_levels_statistics_opacity_hatching():
     assert lines.copy_levels_combo.currentText() == "Fill"
     lines.copy_levels_btn.click()                    # (Qt hands the slot `checked`)
     assert lines.copy_levels_btn.isChecked(), "lit: linked"
-    assert s2.settings["range"] == "manual" and s2.settings["levels_link"] == "Fill"
+    assert s2.settings["range"] == "manual" and s2.settings["levels_link"] == s1.uid
     want = [float(v) for v in fill.current_levels()[0]]
     assert np.allclose([float(v) for v in lines.current_levels()[0]], want)
     # The source's levels change: the linked layer follows (through the Plot page).
@@ -249,7 +249,7 @@ def check_copy_levels_statistics_opacity_hatching():
                        [float(v) for v in fill.current_levels()[0]])
     # The other way round, with Box centers: the numbers stay linked.
     fill.copy_levels_btn.click()
-    assert fill.copy_levels_btn.isChecked() and s1.settings["levels_link"] == "Lines"
+    assert fill.copy_levels_btn.isChecked() and s1.settings["levels_link"] == s2.uid
     assert not lines.copy_levels_btn.isChecked() and "levels_link" not in s2.settings, \
         "not both ways round"
     fill._set("levels_as", "centers")
@@ -785,7 +785,7 @@ def check_end_colors_and_rows():
     page = SP.SettingsPage()
     assert "tooltips" in page._controls
     sw = page._controls["tooltips"]
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     store = {}
     prefs.put = lambda k, v: store.__setitem__(k, v)      # (the fakes keep no settings)
     real_get = prefs.get
@@ -932,6 +932,278 @@ def check_drawing_order_hidden_layers():
     hidden_layers()
 
 
+def check_rename_from_the_deck():
+    """Right-click a layer's button › Rename…: the layer's Show layers chip and
+    its Settings for button take the name; the window's rename when there is
+    one (Load Data follows); a name another layer has is refused; "Layer N"
+    is automatic again; a layer following its levels follows it whatever it
+    is called (by its uid), and an old link by name is pointed at the uid."""
+    import test_slicing as TS  # noqa: E402
+    from esdtools.core import data_model as dm  # noqa: E402
+    from esdtools.tools.plotter import plot_page  # noqa: E402
+
+    class _NowJobs:
+        def submit(self, fn, on_done):
+            try:
+                result, error = fn(), None
+            except Exception as exc:              # noqa: BLE001
+                result, error = None, exc
+            on_done(result, error)
+
+        def call(self, fn):
+            return fn()
+
+    class _Menu:
+        def __init__(self):
+            self.words = []
+
+        def addAction(self, text):
+            self.words.append(text)
+            return types.SimpleNamespace(setToolTip=lambda *_a: None,
+                                         setEnabled=lambda *_a: None,
+                                         triggered=types.SimpleNamespace(
+                                             connect=lambda *_a: None))
+
+        def addSeparator(self):
+            pass
+
+    @TS.with_xr
+    def run():
+        store = TS._Store(TS._years3())
+        a = dm.LayerSpec(name="Layer 1", path="f.nc", variable="tas")
+        b = dm.LayerSpec(name="Layer 2", path="f.nc", variable="tas", plot_type="contour",
+                         settings={"levels_link": "Layer 1", "range": "manual",
+                                   "levels_text": "1, 2, 3", "levels_link_text": "1, 2, 3"})
+        page = plot_page.PlotPage()
+        page.jobs = _NowJobs()
+        page.set_layers([a, b], store)
+        assert b.settings["levels_link"] == a.uid, "an old link by name: by uid now"
+        panel_a = next(p for p in page._panels if p.layer is a)
+        panel_b = next(p for p in page._panels if p.layer is b)
+        menu = _Menu()
+        page._deck_menu_items(menu, panel_a)
+        assert menu.words == ["Rename…", "Bring to top", "Send to bottom", "Copy style to…",
+                              "Duplicate layer"], menu.words
+        menu = _Menu()
+        page._deck_menu_last(menu, panel_a)              # (after Lock layer: Delete, set apart)
+        assert menu.words == ["Delete Layer 1…"], menu.words
+        menu = _Menu()
+        page._deck_menu_items(menu, page.map_panel)
+        assert menu.words == [], "the Map isn't renamed"
+        # On its own (no window): the page renames the layer itself.
+        assert page.rename_layer(0, "  Sea surface   temperature ") == ""
+        assert a.name == "Sea surface temperature" and not a.auto_named
+        assert page._chips[0].toolTip().startswith("Show or hide Sea surface temperature")
+        texts = [page.tabs.tabText(i) for i in range(page.tabs.count())]
+        assert "Sea surface temperature" in texts and "Layer 1" not in texts, texts
+        assert any("Sea surface" in btn.text() for btn in page.tabs.buttons())
+        assert b.settings["levels_link"] == a.uid
+        assert panel_b.level_link_name() == "Sea surface temperature"
+        assert "Another layer" in page.rename_layer(1, "sea surface temperature")
+        assert b.name == "Layer 2"
+        assert page.rename_layer(0, "   ") and a.name == "Sea surface temperature"
+        assert page.rename_layer(0, "layer 7") == "" and a.auto_named and a.name == "Layer 1"
+        # With the window: its rename, which tells the page.
+        asked = []
+        page.renamer = lambda i, name: asked.append((i, name)) or ""
+        assert page.rename_layer(1, "Lines") == "" and asked == [(1, "Lines")]
+
+    run()
+
+
+def check_plot_type_on_buttons():
+    """Each layer's plot type under its name on both of its deck buttons
+    (Show layers, Settings for), Map and Overlays as tall, and the open
+    layer's type beside SETTINGS FOR (none for the Map)."""
+    import test_slicing as TS  # noqa: E402
+    from esdtools.core import data_model as dm  # noqa: E402
+    from esdtools.tools.plotter import plot_page  # noqa: E402
+
+    class _NowJobs:
+        def submit(self, fn, on_done):
+            try:
+                result, error = fn(), None
+            except Exception as exc:              # noqa: BLE001
+                result, error = None, exc
+            on_done(result, error)
+
+        def call(self, fn):
+            return fn()
+
+    @TS.with_xr
+    def run():
+        store = TS._Store(TS._years3())
+        a = dm.LayerSpec(name="Layer 1", path="f.nc", variable="tas")
+        b = dm.LayerSpec(name="Layer 2", path="f.nc", variable="tas", plot_type="contour")
+        page = plot_page.PlotPage()
+        page.jobs = _NowJobs()
+        page.set_layers([a, b], store)
+        assert page._chips[0].subtitle() == "Filled contour", page._chips[0].subtitle()
+        assert page._chips[1].subtitle() == "Contour lines"
+        assert page._chips[0].text() == "Layer 1", "the name stays the button's text"
+        assert "(Contour lines)" in page._chips[1].toolTip()
+        tall = page._chips[0].height() if hasattr(page._chips[0], "height") else None
+        if tall is not None and page._map_chip is not None:
+            assert page._map_chip.height() == tall, "Map as tall as the layers' buttons"
+        subs = {btn.text(): btn.subtitle() for btn in page.tabs.buttons()}
+        assert subs.get("Layer 2") == "Contour lines" and subs.get("Layer 1") == "Filled contour", subs
+        assert subs.get("Map") == "", subs
+        panel = next(p for p in page._panels if p.layer is b)
+        page.tabs.setCurrentWidget(panel)
+        page.update_tab_reset()
+        assert page.tab_type_label.text() == "Contour lines", page.tab_type_label.text()
+        page.tabs.setCurrentWidget(page.map_panel)
+        page.update_tab_reset()
+        assert page.tab_type_label.text() == "", "nothing beside SETTINGS FOR for the Map"
+        # Hidden: the plot type stays; renamed: the second line too.
+        page.set_layer_visible(0, False)
+        assert page._chips[0].subtitle() == "Filled contour" and page._chips[0].is_hidden()
+        page.rename_layer(1, "Isotherms")
+        subs = {btn.text(): btn.subtitle() for btn in page.tabs.buttons()}
+        assert subs.get("Isotherms") == "Contour lines", subs
+
+    run()
+
+
+def check_one_row_deck_folds():
+    """The Plot page's deck: one row of buttons, each with an eye that shows
+    or hides it (the Show layers buttons kept, not shown), and a Show beside
+    each tab's Lock; LAYERS (a round fold button) folds it to two lines (the
+    open tab's menu and To top; Show, its Lock, its Reset), only by hand."""
+    import test_slicing as TS  # noqa: E402
+    from esdtools.core import data_model as dm  # noqa: E402
+    from esdtools.tools.plotter import plot_page  # noqa: E402
+
+    class _NowJobs:
+        def submit(self, fn, on_done):
+            try:
+                result, error = fn(), None
+            except Exception as exc:              # noqa: BLE001
+                result, error = None, exc
+            on_done(result, error)
+
+        def call(self, fn):
+            return fn()
+
+    @TS.with_xr
+    def run():
+        store = TS._Store(TS._years3())
+        a = dm.LayerSpec(name="Layer 1", path="f.nc", variable="tas")
+        b = dm.LayerSpec(name="Layer 2", path="f.nc", variable="tas", plot_type="contour")
+        page = plot_page.PlotPage()
+        page.jobs = _NowJobs()
+        page.set_layers([a, b], store)
+        assert page.ONE_ROW_DECK and not page._chip_box.isVisible()
+        buttons = {btn.toolTip().split(":")[0].split(" (")[0]: btn for btn in page.tabs.buttons()}
+        eyes = {btn.text(): btn.eye_shown() for btn in page.tabs.buttons()}
+        assert eyes.get("Layer 1") is True and eyes.get("Layer 2") is True, eyes
+        assert eyes.get("Map") is True and eyes.get("Overlays") is True, eyes
+        # The eye hides the layer (and its button says so), the button itself opens it.
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 2")
+        lb._eye_click()
+        assert b.visible is False
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 2")
+        assert lb.eye_shown() is False and lb.is_hidden()
+        lb._eye_click()
+        assert b.visible is True
+        del buttons
+        # The padlock under the eye, always: swung open while unlocked (a click
+        # locks), shut while locked; the name as it was.
+        pa = next(p for p in page._panels if p.layer is a)
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 1")
+        assert lb._corner_name == "lock_open" and lb._corner.isVisible()
+        for btn in page.tabs.buttons():
+            if btn.text() in ("Map", "Overlays"):
+                assert btn._corner_name == "lock_open", btn.text()
+        lb._corner_click()
+        assert pa.lock_chip.isChecked(), "the open padlock locks"
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 1")
+        assert lb._corner_name == "lock_shut" and lb._corner.isVisible()
+        page.toggle_lock(pa)
+        # Fold by hand: one line, the open tab named with its type; open again.
+        panel = next(p for p in page._panels if p.layer is a)
+        page.tabs.setCurrentWidget(panel)
+        page.update_tab_reset()
+        page.toggle_deck_fold()
+        assert page.deck_folded() and page._strip.isVisible() and not page.tabs.grid.isVisible()
+        assert page._strip_open.text().startswith("Layer 1") and "Filled contour" in page._strip_open.text()
+        assert page._strip_show.isChecked(), "Show lit: shown"
+        page._strip_set_shown(False)                            # Show off: hidden
+        assert a.visible is False and "hidden" in page._strip_open.text()
+        assert not page._strip_show.isChecked()
+        page._strip_set_shown(False)                            # (Hide again: still hidden)
+        assert a.visible is False
+        page._strip_set_shown(True)                             # Show
+        assert a.visible is True
+        assert page._strip_reset.text() == "Reset Layer 1", page._strip_reset.text()
+        # Its menu: another tab, the deck still folded.
+        other = next(p for p in page._panels if p.layer is b)
+        page._strip_pick(page.tabs.indexOf(other))
+        assert page.tabs.currentWidget() is other and page.deck_folded()
+        assert page._strip_open.text().startswith("Layer 2")
+        assert page._strip_reset.text() == "Reset Layer 2"
+        page._strip_pick(page.tabs.indexOf(page.map_panel))
+        assert page.deck_folded() and page._strip_reset.text() == "Reset map"
+        page._strip_pick(page.tabs.indexOf(panel))
+        # To top on the last row, at the right of the search (open or folded);
+        # the tab's Lock in the middle of the folded row; it locks and unlocks
+        # the open tab.
+        assert page._strip_top_slot is page._find_row
+        assert page._find_row.indexOf(page._strip_top) > page._find_row.indexOf(page._deck_find)
+        assert page._strip_lock.text() == "Lock layer" and not page._strip_lock.isChecked()
+        page._strip_toggle_lock()
+        assert panel.lock_chip.isChecked() and page._strip_lock.isChecked()
+        assert page._strip_lock.text().replace("&", "") == panel.lock_chip.text().replace("&", "")
+        page._strip_toggle_lock()
+        assert not panel.lock_chip.isChecked() and not page._strip_lock.isChecked()
+        page._strip_pick(page.tabs.indexOf(page.map_panel))
+        assert page._strip_lock.text() == "Lock map"
+        page._strip_pick(page.tabs.indexOf(panel))
+        # Show beside each tab's Lock: lit while shown; off hides it (as the eye).
+        page._add_show_chips()
+        for p in [page.map_panel, page.overlay_panel, *page._panels]:
+            head = p._head_row
+            assert head.indexOf(p.show_chip) == head.indexOf(p.lock_chip) - 1, "Show before Lock"
+        pb = next(p for p in page._panels if p.layer is b)
+        assert pb.show_chip.isChecked()
+        pb.show_chip.setChecked(False)
+        page._panel_show(pb, False)
+        assert b.visible is False and not pb.show_chip.isChecked()
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 2")
+        assert lb.eye_shown() is False
+        lb._eye_click()                                         # the eye: Show lit again
+        assert b.visible is True and pb.show_chip.isChecked()
+        # LAYERS: the round fold button the settings' boxes have, and the word.
+        from esdtools.ui import studio_theme as ST  # noqa: E402
+        assert f"border-radius: {ST.FOLD_BTN // 2}px" in page._fold_btn._esd_chev.styleSheet()
+        was = page.deck_folded()
+        page._fold_btn._esd_chev.clicked.emit(False)
+        assert page.deck_folded() is not was
+        page._fold_btn._esd_chev.clicked.emit(False)
+        assert page.deck_folded() is was
+        # To top: the deck open again.
+        page.settings_to_top()
+        assert not page.deck_folded()
+        page.toggle_deck_fold()
+        page.toggle_deck_fold()
+        assert not page.deck_folded() and page.tabs.grid.isVisible()
+        # Folded by hand, it stays folded on another tab (only LAYERS or To top open it).
+        page.set_deck_folded(True)
+        page._on_tab_changed()
+        assert page.deck_folded()
+        page.set_deck_folded(False)
+        # A locked tab: the gold stripe, and a click on its corner lock unlocks it.
+        pa = next(p for p in page._panels if p.layer is a)
+        page.toggle_lock(pa)
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 1")
+        assert lb._stripe.isVisible() and lb._corner_name == "lock_shut"
+        lb._corner_click()
+        assert not pa.lock_chip.isChecked(), "the corner lock unlocks"
+        lb = next(btn for btn in page.tabs.buttons() if btn.text() == "Layer 1")
+        assert getattr(lb, "_stripe", None) is None or not lb._stripe.isVisible()
+    run()
+
+
 def check_outline_shape_highlight():
     """a filled layer's outline along what contourf fills (corners cut across); a Section's plot keeps its Shape whatever the titles, with the Map tab's title controls and axis-title controls; highlighted contour lines (values of your own, their own style)."""
 
@@ -1048,8 +1320,8 @@ def check_outline_shape_highlight():
     from esdtools.tools.plotter import layer_type as LT
     lay = dm.LayerSpec(name="G", variable="t", plot_type="gridded")
     gp = lp.LayerPanel(lay, "G", data=None)
-    assert list(gp.type_chips.chips) == ["filled", "gridded", "contour"]
-    assert [c.text() for c in gp.type_chips.chips.values()] == ["Filled", "Gridded", "Contour"]
+    assert list(gp.type_chips.chips) == ["gridded", "filled", "contour"]
+    assert [c.text() for c in gp.type_chips.chips.values()] == ["Gridded", "Filled", "Contour"]
     asked = []
     gp.plotTypeRequested.connect(asked.append)
     gp.type_chips.chips["gridded"].clicked[bool].emit(False)
@@ -1099,5 +1371,209 @@ def check_opacity_under_seen_as_and_dividers():
         assert "QFrame" in kinds, (card.title(), kinds)
 
 
+def check_find_a_setting():
+    """Find a setting: the boxes with a match only (opened), the rest back as
+    they were once it is cleared; the help words count too."""
+    from esdtools.core import data_model as dm
+    from esdtools.tools.plotter import layer_panel as lp
+    from esdtools.ui import finder
+    p = lp.LayerPanel(dm.LayerSpec(name="T", variable="tas", plot_type="filled"), "T")
+    f = getattr(p.folds, "finder", None)
+    assert f is not None, "a search box on the tab"
+    cards = [c for c in f.cards() if not c.isHidden()]
+    assert cards
+    titles = [c.title().lower() for c in cards]
+    assert "colormap" in titles and "levels & range" in titles, titles
+    before = {id(c): c.is_folded() for c in cards}
+    f.edit.setText("levels")
+    shown = [c.title().lower() for c in cards if not c.isHidden()]
+    assert "levels & range" in shown and "legend" not in shown, shown
+    assert f.searching() and "Not shown" in f.count.text() and not f.count.isHidden()
+    assert all(not c.is_folded() for c in cards if not c.isHidden())
+    f.edit.setText("zzzz no such setting")
+    assert all(c.isHidden() for c in cards) and "No setting" in f.count.text()
+    f.clear()
+    assert f.edit.text() == "" and not f.searching() and f.count.isHidden()
+    assert all(not c.isHidden() for c in cards)
+    assert {id(c): c.is_folded() for c in cards} == before, "folded as before"
+    assert finder._plain("<b>Line&nbsp;width</b>") == " line width "
+
+
+def check_delete_from_right_click():
+    """Delete layer: on a layer's right-click menus (the deck, its line under the
+    map), not the top bar; greyed while the layer is locked."""
+    import test_slicing as TS  # noqa: E402
+    from esdtools.core import data_model as dm  # noqa: E402
+    from esdtools.tools.plotter import plot_page  # noqa: E402
+
+    @TS.with_xr
+    def run():
+        store = TS._Store(TS._years3())
+        a = dm.LayerSpec(name="Layer 1", path="f.nc", variable="tas")
+        b = dm.LayerSpec(name="Layer 2", path="f.nc", variable="tas", plot_type="contour")
+        page = plot_page.PlotPage()
+
+        class _Jobs:
+            def submit(self, fn, on_done):
+                on_done(fn(), None)
+
+            def call(self, fn):
+                return fn()
+        page.jobs = _Jobs()
+        page.set_layers([a, b], store)
+        assert page.delete_layer_btn is None
+        got = []
+        page.layerDeleteRequested.connect(lambda layer: got.append(layer.name))
+        texts = []
+
+        class Act:
+            def __init__(self, text):
+                self.text, self.enabled, self.slot = text, True, None
+                self.triggered = self
+
+            def connect(self, slot):
+                self.slot = slot
+
+            def setEnabled(self, on):
+                self.enabled = on
+
+            def setToolTip(self, tip):
+                pass
+
+        class Menu:
+            def addAction(self, text):
+                texts.append(text)
+                return Act(text)
+
+            def addSeparator(self):
+                texts.append("---")
+        page._layer_menu_actions(Menu(), 1, open_settings=True)
+        assert texts == ["Settings for Layer 2", "Rename…", "Bring to top", "Send to bottom",
+                         "Copy style to…", "Duplicate layer", "---", "Delete Layer 2…"], texts
+        page.delete_layer(1)
+        assert got == ["Layer 2"]
+        page._update_layer_info()
+        assert page._info_rows == [d.index for d in page._data]
+    run()
+
+
+def check_what_changed():
+    """What did I change? Each box counts its settings not at their default; a
+    click on the count resets that box (asked first); boxes with room get a
+    red Reset while they have changes, a crowded heading the number alone."""
+    from esdtools.core import data_model as dm
+    from esdtools.tools.plotter import layer_panel as lp
+    from esdtools.ui import folding, widgets
+    layer = dm.LayerSpec(name="T", variable="tas", plot_type="filled")
+    p = lp.LayerPanel(layer, "T")
+    cards = {c.title(): c for c in folding.find_cards(p.col)}
+    assert all(c.changed_count() == 0 for c in cards.values())
+    p._set("cmap", "magma")
+    p._set("alpha", 0.7)
+    p._set("n_levels", 21)
+    assert cards["COLORMAP"].changed_count() == 2
+    assert cards["LEVELS & RANGE"].changed_count() == 1
+    chip = cards["COLORMAP"]._changed_chip
+    assert chip.text() == "2 changed" and "Opacity" in chip.toolTip()
+    assert cards["LEVELS & RANGE"]._changed_chip.text() == "1", "crowded: the number alone"
+    reset = cards["COLORMAP"].__dict__.get("_changes_reset")
+    assert reset is not None and not reset.isHidden()
+    widgets.confirm = lambda *a, **k: True
+    cards["COLORMAP"]._changed_click()                  # the chip: Colormap's Reset
+    assert "cmap" not in layer.settings and "alpha" not in layer.settings
+    assert layer.settings.get("n_levels") == 21, "only that box"
+    assert cards["COLORMAP"].changed_count() == 0 and reset.isHidden()
+
+
+def check_draw_order_in_the_deck():
+    """Draw order in the deck: each layer's place (1 on top) on its button,
+    dropping one layer's button on another's takes that one's place, and
+    Bring to top / Send to bottom on its right-click menu."""
+    import test_slicing as TS  # noqa: E402
+    from esdtools.core import data_model as dm  # noqa: E402
+    from esdtools.tools.plotter import plot_page  # noqa: E402
+
+    @TS.with_xr
+    def run():
+        store = TS._Store(TS._years3())
+        layers = [dm.LayerSpec(name=f"Layer {k}", path="f.nc", variable="tas",
+                               plot_type=kind)
+                  for k, kind in ((1, "filled"), (2, "contour"), (3, "gridded"))]
+        page = plot_page.PlotPage()
+
+        class _Jobs:
+            def submit(self, fn, on_done):
+                on_done(fn(), None)
+
+            def call(self, fn):
+                return fn()
+        page.jobs = _Jobs()
+        page.set_layers(layers, store)
+        panels = {p.layer.name: p for p in page._panels}
+        places = {n: page.stack_place(p) for n, p in panels.items()}
+        assert sorted(v[0] for v in places.values()) == [1, 2, 3], places
+        assert all(v[1] == 3 for v in places.values())
+        assert page.tabs.badge_for is not None and page.tabs.drop_onto is not None
+        badge = page._deck_badge(panels["Layer 1"])
+        assert badge[0] == str(places["Layer 1"][0]) and "Drag" in badge[1]
+        # Dropped on another's button: it takes that one's place.
+        a, b = panels["Layer 1"], panels["Layer 3"]
+        target = page.stack_place(b)[0]
+        page._deck_drop(a, b)
+        assert page.stack_place(a)[0] == target
+        assert a.layer.settings["draw_order"] == "manual"
+        # By the deck's own handler (the tabs' indexes it carries).
+        i_a, i_b = page.tabs.indexOf(a), page.tabs.indexOf(b)
+        target = page.stack_place(b)[0]
+        page.tabs._dropped(str(i_a), str(i_b))
+        assert page.stack_place(a)[0] == target
+        # Bring to top, Send to bottom.
+        assert page.move_to_place(b, 0) and page.stack_place(b)[0] == 1
+        assert page.move_to_place(b, -1) and page.stack_place(b)[0] == 3
+        assert not page.move_to_place(b, -1), "already at the bottom"
+    run()
+
+
+def check_copy_style_and_duplicate():
+    """Copy style to… : the same family ticked, the boxes with changes ticked
+    (not Legend, Drawing order); copying gives only what a layer has; and
+    Duplicate layer asks the window for a copy."""
+    import test_slicing as TS  # noqa: E402
+    from esdtools.core import data_model as dm  # noqa: E402
+    from esdtools.tools.plotter import plot_page  # noqa: E402
+    from esdtools.app.copy_style_dialog import CopyStyleDialog  # noqa: E402
+
+    @TS.with_xr
+    def run():
+        store = TS._Store(TS._years3())
+        layers = [dm.LayerSpec(name=f"Layer {k}", path="f.nc", variable="tas", plot_type=kind)
+                  for k, kind in ((1, "filled"), (2, "contour"), (3, "gridded"))]
+        layers[0].settings.update(cmap="RdBu", reverse=True, n_levels=20, legend_label="SST")
+        page = plot_page.PlotPage()
+
+        class _Jobs:
+            def submit(self, fn, on_done):
+                on_done(fn(), None)
+
+            def call(self, fn):
+                return fn()
+        page.jobs = _Jobs()
+        page.set_layers(layers, store)
+        kinds = [page._kind_of(i) for i in range(3)]
+        assert kinds == ["filled", "contour", "gridded"], kinds
+        d = CopyStyleDialog(0, page._layers, kinds)
+        assert d.chosen_targets() == [2], "the same family: a gridded layer"
+        assert d.chosen_parts() == ["COLORMAP", "LEVELS & RANGE"], d.chosen_parts()
+        assert page.copy_style(0, [1, 2], ["COLORMAP", "LEVELS & RANGE"]) == 2
+        assert layers[2].settings["cmap"] == "RdBu" and layers[2].settings["n_levels"] == 20
+        assert "cmap" not in layers[1].settings and layers[1].settings["n_levels"] == 20
+        assert "legend_label" not in layers[2].settings
+        got = []
+        page.layerDuplicateRequested.connect(lambda spec: got.append(spec.name))
+        page.layerDuplicateRequested.emit(layers[1])
+        assert got == ["Layer 2"]
+    run()
+
+
 common.checks(check_field_cards_resets_and_order, check_reset_tab, check_card_heading, check_colorbar, check_levels, check_seen_as, check_vectors,
-              check_color_buttons, check_button_words, check_contour_labels_and_text_windows, check_copy_levels_statistics_opacity_hatching, check_histogram_seen_as_picker_find, check_one_color_outline_every_level, check_missing_data_row, check_vector_scale_studio_buttons, check_end_colors_and_rows, check_drawing_order_hidden_layers, check_outline_shape_highlight, check_opacity_under_seen_as_and_dividers, name="layer cards")
+              check_color_buttons, check_button_words, check_contour_labels_and_text_windows, check_copy_levels_statistics_opacity_hatching, check_histogram_seen_as_picker_find, check_one_color_outline_every_level, check_missing_data_row, check_vector_scale_studio_buttons, check_end_colors_and_rows, check_drawing_order_hidden_layers, check_outline_shape_highlight, check_opacity_under_seen_as_and_dividers, check_rename_from_the_deck, check_plot_type_on_buttons, check_one_row_deck_folds, check_find_a_setting, check_delete_from_right_click, check_what_changed, check_draw_order_in_the_deck, check_copy_style_and_duplicate, name="layer cards")

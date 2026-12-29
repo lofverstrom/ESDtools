@@ -28,7 +28,7 @@ from esdtools.ui.widgets import (
 )
 
 #: The plot types a formula of layers can be drawn as.
-TYPES = {"filled": "Filled contour", "gridded": "Grid cells", "contour": "Contour lines"}
+TYPES = {"gridded": "Grid cells", "filled": "Filled contour", "contour": "Contour lines"}
 EXAMPLES = "A - B,   (A + B) / 2,   A / B * 100,   where(B > 0, A / B, nan)"
 
 

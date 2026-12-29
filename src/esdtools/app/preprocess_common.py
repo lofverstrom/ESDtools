@@ -43,8 +43,8 @@ ANOMALY_NOTES = {
                   "away.",
     "global": "The area-weighted mean of the whole field is taken away, leaving the "
               "departure from the global mean. Yes, area-weighted: on a regular grid each "
-              "row counts by cos(latitude) × its latitude width (exact for any row "
-              "spacing); on a curvilinear grid by the file's cell areas (cell_measures, "
+              "row counts by the area of its latitude band, sin(north edge) − sin(south "
+              "edge) (exact for any row spacing); on a curvilinear grid by the file's cell areas (cell_measures, "
               "areacella, TAREA…) or, without them, cell areas worked out from its 2-D "
               "latitudes and longitudes; on a mesh by the file's cell areas, else "
               "cos(latitude). Missing values are left out.",

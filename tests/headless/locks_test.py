@@ -17,14 +17,10 @@ def check_top_bar_and_locks():
     from esdtools.tools.plotter import plot_page
     from esdtools.ui import locks
     page = plot_page.PlotPage()
-    btn = page.delete_layer_btn
-    assert btn is not None and btn.text().replace("&", "").endswith("Delete layer")
-    assert btn.property("danger") and not btn.isEnabled(), "greyed on the Map tab"
-    from esdtools.tools.map_workspace import workspace as WS
-    src = inspect.getsource(WS.MapWorkspace._build_topbar) if hasattr(
-        WS, "MapWorkspace") else open(WS.__file__).read()
-    assert "name_row.addWidget(self.delete_layer_btn" in open(WS.__file__).read()
-    del src
+    # Delete layer: not in the top bar; on a layer's right-click menus (the deck,
+    # and its line under the map), greyed while the layer is locked.
+    assert page.delete_layer_btn is None
+    assert "def _layer_menu_actions" in inspect.getsource(plot_page.PlotPage)
     # The lock buttons: one width, the buttons' size, in each tab's head row.
     w = locks.lock_width()
     mp, op = page.map_panel, page.overlay_panel

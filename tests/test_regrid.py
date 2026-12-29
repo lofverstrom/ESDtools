@@ -71,7 +71,7 @@ def test_conservative_missing_values():
     assert np.allclose(out[0][:, t.lon > 185], 1.0)
 
 
-def test_bilinear_numpy_linear_field_and_wrap():
+def test_bilinear_linear_field_and_wrap():
     src = src_grid(2.0)
     v = field_on(src, f=lambda la, lo: 3.0 * la)            # linear in latitude
     t = R.regular_grid(1.0, bounds=(0, 360, -80, 80))
@@ -85,7 +85,7 @@ def test_bilinear_numpy_linear_field_and_wrap():
                                                     atol=2e-3)
 
 
-def test_bilinear_numpy_descending_lat_and_minus180_lon():
+def test_bilinear_descending_lat_and_minus180_lon():
     lat = np.arange(89.0, -90, -2.0)
     lon = np.arange(-179.0, 180, 2.0)
     src = R.Grid(lat, lon)
@@ -300,3 +300,26 @@ def test_numpy_nearest_d2s_means_and_gaps():
     fine = R.regular_grid(1.0)
     out, _b, _n = R.regrid(v, src, fine, opts(method="nearest_d2s", backend="numpy"))
     assert np.isnan(out).mean() > 0.5, "a finer target: gaps where no source point goes"
+
+
+def test_bilinear_leaves_out_missing_values_the_same_in_both_backends():
+    lat = np.array([-10.0, 0.0, 10.0])
+    lon = np.arange(0.0, 360.0, 10.0)
+    v = np.tile(lon, (3, 1))[None].astype(float)
+    v[0, 1, 0] = np.nan                               # one missing point
+    t = R.Grid(np.array([0.0, 0.0, 0.0]), np.array([2.0, 5.0, 8.0]), "mesh", ("p",))
+    outs = [R.regrid(v, R.Grid(lat, lon), t, R.RegridOptions(backend=b))[0]
+            for b in ("numpy", "scipy")]
+    assert np.array_equal(outs[0], outs[1], equal_nan=True)
+    # 2: mostly the missing point (missing); 5: half (from its neighbour); 8: mostly 10.
+    assert np.isnan(outs[0][0, 0]) and np.isclose(outs[0][0, 1], 10.0)
+    assert np.isclose(outs[0][0, 2], 10.0)
+
+
+def test_bilinear_on_a_region_across_the_date_line():
+    lat = np.array([0.0, 10.0])
+    lon = np.array([170.0, 175.0, -180.0, -175.0])    # 170°E to 175°W
+    v = np.array([[[0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0]]])
+    t = R.Grid(np.array([5.0, 5.0, 5.0]), np.array([172.5, 180.0, 200.0]), "mesh", ("p",))
+    out = R.regrid(v, R.Grid(lat, lon), t, R.RegridOptions(backend="numpy"))[0][0]
+    assert np.allclose(out[:2], [0.5, 2.0]) and np.isnan(out[2])    # 160°W: outside

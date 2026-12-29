@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from esdtools.render.defaults import cbar_geometry, MINOR_MODES, TICK_DIRS
+from esdtools.render.defaults import cbar_geometry, clamped, MINOR_MODES, TICK_DIRS
 from esdtools.render.layer_data import LayerData
 from esdtools.render.levels import fill_units, parse_tick_labels
 
@@ -90,11 +90,7 @@ def _pt(v) -> float:
 def tick_marks(s: Dict[str, Any]) -> Dict[str, Any]:
     """A colorbar's tick-mark settings, checked, with the scale applied."""
     def num(key, default, lo, hi):
-        try:
-            v = float(s.get(key))
-        except (TypeError, ValueError):
-            return default
-        return max(lo, min(hi, v)) if math.isfinite(v) else default
+        return clamped(s, key, default, lo, hi)
 
     scale = num("cbar_scale", 1.0, 0.3, 3.0)
     direction = s.get("cbar_tick_dir") if s.get("cbar_tick_dir") in TICK_DIRS else "out"

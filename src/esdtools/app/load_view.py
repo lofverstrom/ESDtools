@@ -232,10 +232,24 @@ class ViewPart:
 
     def _apply_check_fix(self, f):
         """A Fix button: the fix on Pre-process (where it can be changed)."""
+        self._apply_check_fixes([f])
+
+    def _apply_check_fixes(self, found):
+        """Fix all (or one Fix button): each fix on Pre-process, then the
+        check again, once."""
         from esdtools.core import data_check
         var = self._current_var()
         if self.info is None or var is None:
             return
+        for f in found or ():
+            self._one_check_fix(f, var)
+        data_check.forget(self.info.path)
+        self._run_check(var)
+        self._refresh_all()
+        self.changed.emit()
+
+    def _one_check_fix(self, f, var):
+        from esdtools.core import data_check
         if "time_shift_days" in f.fix:
             # The dates belong to the file (Pre-process › Calendar does the same).
             used = self.info.set_time_shift(float(f.fix["time_shift_days"]))
@@ -250,10 +264,6 @@ class ViewPart:
             if "coords_radians" in f.fix:
                 from esdtools.core.steps import coords
                 coords.match_file(self.layer, self.info)
-        data_check.forget(self.info.path)
-        self._run_check(var)
-        self._refresh_all()
-        self.changed.emit()
 
     def _vector_line(self) -> tuple:
         """(the vector pairing's note as a line of the panel, its state)."""

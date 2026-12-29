@@ -401,7 +401,7 @@ def check_reading_ahead():
     import time
 
     import test_slicing as TS  # noqa: E402
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     from esdtools.core import data_model as dm  # noqa: E402
     from esdtools.core import slicing  # noqa: E402
     from esdtools.tools.map_workspace.workspace import BackgroundJobs  # noqa: E402
@@ -532,7 +532,7 @@ def check_all_apps():
     # -- the catalog ------------------------------------------------------------------------
     keys = [a.key for a in catalog.APPS]
     assert keys == ["esdtools", "climate_analysis", "projection_studio", "colormap_studio",
-                    "sketch_studio", "theme_builder"], keys
+                    "data_studio", "sketch_studio", "theme_builder"], keys
     cmd = catalog.command("colormap_studio")
     assert cmd[1:] == ["-m", "esdtools.tools.launch", "colormap_studio"], cmd
     assert catalog.command("esdtools")[1:] == ["-m", "esdtools"]
@@ -548,7 +548,7 @@ def check_all_apps():
     page = AppsPage(current="esdtools", back=lambda: said.append("back"),
                     links={"How to cite": lambda: said.append("cite")},
                     launcher=lambda k: started.append(k) or True)
-    assert len(page.tiles) == 6 and len(page.others) == 2   # (no browser: old_ideas/)
+    assert len(page.tiles) == 7 and len(page.others) == 2   # (no browser: old_ideas/)
     here = [t for t in page.tiles if t.here]
     assert [t.key for t in here] == ["esdtools"], "its own tile only"
     page.launched.connect(lambda k, ok: said.append((k, ok)))

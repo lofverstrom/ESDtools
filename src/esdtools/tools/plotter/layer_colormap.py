@@ -212,17 +212,21 @@ class ColormapPart:
             # Grid cells: the colors, the colors with each cell outlined, or
             # the outlines alone (the grid itself; render/fields.cell_mode).
             self.cells_seg = C.Segmented(
-                [("Colors", "fill"), ("With edges", "both"), ("Edges only", "edges")],
-                "fill", height=30, equal=True,
+                [("Colors", "fill"), ("Outlined", "both"), ("Edges", "edges"),
+                 ("Dots", "dots")],
+                "fill", height=30, equal=False,
                 tips=["Each cell in its color (the usual look)",
                       "Each cell in its color, with its outline drawn",
                       "Only the cells' outlines, no colors: a picture of the grid itself "
-                      "(no colorbar)"])
+                      "(no colorbar)",
+                      "A dot of its value's color at each point: stations (a table of "
+                      "places), or each cell's centre"])
             self.cells_seg.changed.connect(lambda v: self._set("cells", v))
             self.cells_row = self._named_row(card, [("Grid cells", self.cells_seg, 1)])
             self.cell_swatch = self._swatch()
             self.cell_swatch.setToolTip("The color of the cells' outlines")
-            self.cell_swatch.clicked.connect(lambda: self._pick("cell_color", "Cell outlines"))
+            self.cell_swatch.clicked.connect(lambda: self._pick("cell_color", "Cell outlines",
+                                                                allow_none=True))
             # As wide as the Outline's Width box above, right beside the Edge
             # color chip (as wide as Missing data's: see _same_width); the rest
             # of the row empty.
@@ -233,12 +237,147 @@ class ColormapPart:
             self.cell_style_row = self._named_row(card, [("Edge color", self.cell_swatch, None),
                                                          ("Width", self.cell_width, 0),
                                                          ("", QWidget(), 1)])
+            # Dots: their shape and size (render/fields.dot_style); their edge is
+            # Edge color and Width above (none: no edge).
+            self.dot_marker = C.combo([("Circles", "o"), ("Squares", "s"), ("Triangles", "^"),
+                                       ("Diamonds", "D"), ("Triangles down", "v"),
+                                       ("Pentagons", "p"), ("Hexagons", "h"), ("Stars", "*")],
+                                      "o")
+            self.dot_marker.setToolTip("The dots' shape")
+            self.dot_marker.currentIndexChanged.connect(
+                lambda _i: self._set("dot_marker", self.dot_marker.currentData()))
+            self.dot_size = C.FloatField(8.0, 1.0, 40.0, decimals=1, suffix=" pt",
+                                         width=EDGE_WIDTH_W)
+            self.dot_size.setToolTip("How big each dot is, across, in points")
+            self.dot_size.valueEdited.connect(lambda v: self._set("dot_size", round(v, 1)))
+            self.dot_row = self._named_row(card, [("Dot shape", self.dot_marker, 1),
+                                                  ("Size", self.dot_size, 0)])
+            self._build_dot_extras(card)
             self.cells_note = C.label("", T.LABEL_SMALL, wrap=True)
             card.body.addWidget(self.cells_note)
         if self.missing_row is not None:
             _same_width(self.missing_swatch, [self.one_swatch] + (
                 [self.cell_swatch] if self.cells_row is not None else []))
         self.col.addWidget(card)
+
+    def _build_dot_extras(self, card) -> None:
+        """Dots sized by another variable (and their key), labels, and a filter
+        (render/fields.py: _draw_dots)."""
+        C, T = self.C, self.T
+        self.dot_size_var = C.combo([("Alike", "")])
+        self.dot_size_var.setToolTip("Size the dots by this layer's own values, or by another "
+                                     "variable of the file: the bigger the value, the "
+                                     "bigger the dot (its area)")
+        self.dot_size_var.currentIndexChanged.connect(
+            lambda _i: self._set("dot_size_var", self.dot_size_var.currentData() or ""))
+        self.dot_size_min = C.FloatField(4.0, 1.0, 60.0, decimals=1, suffix=" pt",
+                                         width=EDGE_WIDTH_W)
+        self.dot_size_min.setToolTip("The smallest value's dot, across")
+        self.dot_size_min.valueEdited.connect(lambda v: self._set("dot_size_min", round(v, 1)))
+        self.dot_size_max = C.FloatField(20.0, 1.0, 80.0, decimals=1, suffix=" pt",
+                                         width=EDGE_WIDTH_W)
+        self.dot_size_max.setToolTip("The biggest value's dot, across")
+        self.dot_size_max.valueEdited.connect(lambda v: self._set("dot_size_max", round(v, 1)))
+        self.dot_size_row = self._named_row(card, [("Size by", self.dot_size_var, 1),
+                                                   ("From", self.dot_size_min, 0),
+                                                   ("To", self.dot_size_max, 0)])
+        from esdtools.ui.widgets import Switch
+        self.dot_key = Switch(True, "A key of the sizes in the map's lower left corner")
+        self.dot_key.toggled.connect(lambda on: self._set("dot_size_legend", bool(on)))
+        key_row = QWidget()
+        kl = QHBoxLayout(key_row)
+        kl.setContentsMargins(0, 0, 0, 0)
+        kl.setSpacing(8)
+        kl.addWidget(self.dot_key)
+        kl.addWidget(C.label("Key of sizes", T.LABEL_SMALL))
+        kl.addStretch(1)
+        self.dot_key_row = key_row
+        card.body.addWidget(key_row)
+        self.dot_labels = C.Segmented([("Off", "off"), ("Names", "names"),
+                                       ("Values", "values")], "off", height=30,
+                                      tips=["No labels",
+                                            "Each station's name beside its dot (those "
+                                            "that would cover another are left out)",
+                                            "Each dot's value beside it"])
+        self.dot_labels.changed.connect(lambda v: self._set("dot_labels", v))
+        self.dot_label_size = C.FloatField(8.0, 4.0, 30.0, decimals=1, suffix=" pt",
+                                           width=EDGE_WIDTH_W)
+        self.dot_label_size.setToolTip("The labels' text size")
+        self.dot_label_size.valueEdited.connect(
+            lambda v: self._set("dot_label_size", round(v, 1)))
+        self.dot_label_row = self._named_row(card, [("Labels", self.dot_labels, 1),
+                                                    ("Text", self.dot_label_size, 0)])
+        self.dot_filter_var = C.combo([("Every point", "")])
+        self.dot_filter_var.setToolTip("Show only the dots where another variable is at "
+                                       "least (or at most) a value: stations with 30 years "
+                                       "of record, say")
+        self.dot_filter_var.currentIndexChanged.connect(
+            lambda _i: self._set("dot_filter_var", self.dot_filter_var.currentData() or ""))
+        self.dot_filter_op = C.combo([("≥", ">="), ("≤", "<=")], ">=")
+        self.dot_filter_op.setFixedWidth(64)
+        self.dot_filter_op.setToolTip("At least (≥) or at most (≤)")
+        self.dot_filter_op.currentIndexChanged.connect(
+            lambda _i: self._set("dot_filter_op", self.dot_filter_op.currentData()))
+        self.dot_filter_value = C.FloatField(0.0, -1e12, 1e12, decimals=None,
+                                             width=EDGE_WIDTH_W)
+        self.dot_filter_value.setToolTip("The value, in that variable's own units")
+        self.dot_filter_value.valueEdited.connect(
+            lambda v: self._set("dot_filter_value", float(v)))
+        self.dot_filter_row = self._named_row(card, [("Show only where", self.dot_filter_var, 1),
+                                                     ("", self.dot_filter_op, 0),
+                                                     ("Value", self.dot_filter_value, 0)])
+
+    def _fill_dot_combo(self, box, chosen: str, cands, first: str, own: bool = False) -> None:
+        from esdtools.render.layer_data import DOT_SELF
+        names = list(cands)
+        if chosen and chosen not in names and chosen != DOT_SELF:
+            names.insert(0, chosen)            # (kept, though not in the file now)
+        blocked = box.blockSignals(True)
+        box.clear()
+        box.addItem(first, "")
+        if own:
+            box.addItem("This layer's values", DOT_SELF)
+        for n in names:
+            box.addItem(n, n)
+        i = box.findData(chosen)
+        box.setCurrentIndex(i if i >= 0 else 0)
+        box.blockSignals(blocked)
+
+    def _sync_dot_extras(self, s, dots: bool) -> None:
+        if "dot_size_row" not in self.__dict__:
+            return
+        d = getattr(self, "data", None)
+        cands = list(getattr(d, "dot_candidates", []) or [])
+        sized = bool(s.get("dot_size_var"))
+        for w in (self.dot_size_row, self.dot_label_row, self.dot_filter_row):
+            w.setVisible(dots)
+        self.dot_key_row.setVisible(dots and sized)
+        self._fill_dot_combo(self.dot_size_var, s.get("dot_size_var") or "", cands, "Alike",
+                             own=True)
+        self._fill_dot_combo(self.dot_filter_var, s.get("dot_filter_var") or "", cands,
+                             "Every point")
+        self.dot_size_min.set_value(float(s.get("dot_size_min") or 4.0))
+        self.dot_size_max.set_value(float(s.get("dot_size_max") or 20.0))
+        for w in (self.dot_size_min, self.dot_size_max):
+            w.setEnabled(sized)
+        self.dot_size.setEnabled(not sized)
+        blocked = self.dot_key.blockSignals(True)
+        self.dot_key.setChecked(bool(s.get("dot_size_legend", True)))
+        self.dot_key.blockSignals(blocked)
+        how = s.get("dot_labels") if s.get("dot_labels") in ("off", "names", "values") \
+            else "off"
+        self.dot_labels.set_value(how)
+        self.dot_label_size.set_value(float(s.get("dot_label_size") or 8.0))
+        self.dot_label_size.setEnabled(how != "off")
+        filtered = bool(s.get("dot_filter_var"))
+        i = self.dot_filter_op.findData(s.get("dot_filter_op") or ">=")
+        if i >= 0 and i != self.dot_filter_op.currentIndex():
+            blocked = self.dot_filter_op.blockSignals(True)
+            self.dot_filter_op.setCurrentIndex(i)
+            self.dot_filter_op.blockSignals(blocked)
+        self.dot_filter_value.set_value(float(s.get("dot_filter_value") or 0.0))
+        for w in (self.dot_filter_op, self.dot_filter_value):
+            w.setEnabled(filtered)
 
     def _on_one_color(self, on: bool):
         """One color switched on (its color: the last one used, grey at
@@ -1017,14 +1156,30 @@ class ColormapPart:
             self.one_swatch.set_color(one or self._one_last)
             self.one_swatch.setEnabled(bool(one))
         if self.cells_row is not None:
-            mode = s.get("cells") if s.get("cells") in ("fill", "both", "edges") else "fill"
+            mode = s.get("cells") if s.get("cells") in ("fill", "both", "edges",
+                                                         "dots") else "fill"
             self.cells_seg.set_value(mode)
             self.cell_style_row.setVisible(mode != "fill")
             self.cell_swatch.set_color(s.get("cell_color") or "#333333")
             self.cell_width.set_value(float(s.get("cell_width") or 0.4))
+            dots = mode == "dots"
+            self.dot_row.setVisible(dots)
+            i = self.dot_marker.findData(s.get("dot_marker") or "o")
+            if i >= 0 and i != self.dot_marker.currentIndex():
+                blocked = self.dot_marker.blockSignals(True)
+                self.dot_marker.setCurrentIndex(i)
+                self.dot_marker.blockSignals(blocked)
+            self.dot_size.set_value(float(s.get("dot_size") or 8.0))
+            self._sync_dot_extras(s, dots)
+            self.cell_swatch.setToolTip("The dots' edge (none: no edge)" if dots
+                                        else "The color of the cells' outlines")
             grid = getattr(getattr(self, "data", None), "grid", "") or ""
             note = ""
-            if mode != "fill" and grid == "unstructured":
+            if dots:
+                note = str(getattr(getattr(self, "data", None), "dot_note", "") or "")
+                if note:
+                    note = "Dots: " + note + "."
+            elif mode != "fill" and grid == "unstructured":
                 note = ("This file has no cell outlines (only each point's place): the "
                         "triangles between its points are drawn.")
             elif mode != "fill":

@@ -365,7 +365,7 @@ def check_web_and_trends():
     assert shown[-1] == ("home", "T"), shown
 
     # -- Read big files in pieces ---------------------------------------------------------------
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     from esdtools.app import settings_page  # noqa: E402
     assert prefs.DEFAULTS["read_in_pieces"] is True
     sp = settings_page.SettingsPage()
@@ -511,6 +511,22 @@ def check_formulas():
         # A copy is a layer of its own; a formula of layers doesn't go to Analysis.
         cw._duplicate(0)
         assert cw.layers[1].uid != cw.layers[0].uid
+        # Duplicate layer from the Plot page (a layer's right-click): a copy after it.
+        n, first = len(cw.layers), cw.layers[0]
+        assert cw.duplicate_layer_from_plot(first)
+        assert len(cw.layers) == n + 1 and cw.layers[1].uid != first.uid
+        assert cw.layers[1].variable == first.variable
+        assert not cw.duplicate_layer_from_plot(dm.LayerSpec(name="Not here"))
+        cw._remove(1, ask=False)
+        # Snapshots go with the plot file (tools › snapshots), and come back.
+        from esdtools.core import snapshots as SN
+        row = SN.to_doc([SN.make({"map": {}, "figure": {}, "layers": []}, [],
+                                 b"\xff\xd8\xff\xe0" + b"\x00" * 16, "Kept")])
+        cw.restore_tool_states({"snapshots": row})
+        assert [x.name for x in cw.plot_page.snapshots()] == ["Kept"]
+        assert cw.tool_states()["snapshots"][0]["name"] == "Kept"
+        cw.restore_tool_states({})                     # a plot without any: none
+        assert cw.plot_page.snapshots() == [] and "snapshots" not in cw.tool_states()
         assert cw.send_to_analysis(cw.layers.index(spec)) == ""
         # The Pre-process page takes it (nothing of its own to pre-process).
         from esdtools.app import preprocess_page as PP
@@ -617,7 +633,7 @@ def check_ssh_tunnel():
 
     from esdtools.ui import background  # noqa: E402
     background.run = lambda fn, done, name="": done(fn(), None)
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     from esdtools.core import tunnel as TN  # noqa: E402
     kept = {}
     prefs.put = lambda k, v: kept.__setitem__(k, v)            # (what is remembered)

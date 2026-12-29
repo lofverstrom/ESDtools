@@ -462,6 +462,14 @@ def sections(fig_rec: Dict[str, Any], state: Dict[str, Any], calls: List[Dict[st
               f".with_scale({r['scale']!r}), facecolor={r['color']!r}, edgecolor='none', "
               f"zorder={X._num(r['zorder'])})")
             continue
+        if c == "regions":
+            from esdtools.render import region_outlines
+            lines = region_outlines.code_lines(r["settings"])
+            if lines:
+                section("regions", "Standard regions")
+                w("")
+                body += ["    " + ln for ln in lines]
+            continue
         if c == "annotations":
             lines = _annotation_lines(r["items"])
             if lines:
@@ -507,7 +515,10 @@ def sections(fig_rec: Dict[str, Any], state: Dict[str, Any], calls: List[Dict[st
                 if norm:
                     w(f"    norm = {norm}")
                     args += ", norm=norm"
-                if d.grid == "unstructured":
+                if r.get("dots"):
+                    body += _dot_lines(r, d, k, fetch, args)
+                    current = -1               # (lon, lat, z are the dots' now)
+                elif d.grid == "unstructured":
                     w(f"    shading = ax.scatter(lon, lat, c=z, s=4, {args}, "
                       "transform=ccrs.PlateCarree())")
                 else:
@@ -648,6 +659,8 @@ def import_lines(needs: set, body: List[str], modules: List[str]) -> List[str]:
         a("from cartopy.util import add_cyclic_point")
     if any("LineString(" in line for line in body):    # marked latitude/longitude lines
         a("from shapely.geometry import LineString")
+    if any("patheffects." in line for line in body):   # (the standard regions' acronyms)
+        a("import matplotlib.patheffects as patheffects")
     for module in modules:
         a(f"import {module}  # noqa: F401  (adds its colormaps to matplotlib)")
     return out
@@ -673,6 +686,109 @@ def cmap_modules(calls: List[Dict[str, Any]]) -> List[str]:
                    and isinstance(r["layer"].settings.get("cmap"), str)} - {None})
 
 
+#: A dots layer's other variables, as the script names their readers.
+DOT_AUX = (("dot_size_var", "size"), ("dot_filter_var", "filter"))
+
+
+def dot_aux_specs(specs: List[dm.LayerSpec], order: Dict[int, int]):
+    """[(k, "size" | "filter", spec)]: the variables a dots layer is sized or
+    filtered by, each read as the layer is (its step, its level), but raw
+    (in its file's units, no Pre-process), as Plot Studio reads them."""
+    import copy
+    out = []
+    for index, k in order.items():
+        spec = specs[index]
+        s = spec.settings or {}
+        if spec.combine or spec.plot_type != "gridded" or s.get("cells") != "dots":
+            continue
+        for key, suffix in DOT_AUX:
+            name = str(s.get(key) or "")
+            if not name or name == "@layer":        # (the layer's own values: z)
+                continue
+            aux = copy.deepcopy(spec)
+            aux.variable, aux.processing, aux.settings = name, {}, {}
+            aux.name = f"{spec.name}: {name}"
+            out.append((k, suffix, aux))
+    return out
+
+
+def _dot_lines(r: Dict[str, Any], d, k: int, fetch: str, args: str) -> List[str]:
+    """The dots (Grid cells › Dots), as Plot Studio draws them: sized by another
+    variable (with a key of sizes), only those a filter lets through, and the
+    labels Plot Studio placed (none covering another)."""
+    dt = r["dots"]
+    L = ["    # A dot of its value's color at each point"]
+    if d.grid == "regular":
+        L.append("    lon, lat = np.meshgrid(lon, lat)")
+    L.append("    lon, lat, z = (np.ravel(a).astype(float) for a in (lon, lat, z))")
+    L.append("    keep = np.isfinite(z) & np.isfinite(lon) & np.isfinite(lat)")
+    size = dt.get("size")
+    if size:
+        by = "its own values" if size["var"] == "@layer" else size["var"]
+        L += [f"    # Sized by {by}: the dot's area grows with the value, from "
+              f"{X._num(size['min'])} pt",
+              f"    # across at its lowest ({X._num(size['lo'])}) to "
+              f"{X._num(size['max'])} pt at its highest ({X._num(size['hi'])})",
+              ("    size_by = z.copy()                  # (the values drawn)"
+               if size["var"] == "@layer" else
+               f"    _, _, size_by = {fetch.format(k=f'{k}_size')}"),
+              "    size_by = np.ravel(size_by).astype(float)",
+              "    keep &= np.isfinite(size_by)",
+              f"    frac = np.clip((size_by - {X._num(size['lo'])}) / "
+              f"({X._num(size['hi'])} - {X._num(size['lo'])}), 0, 1)"
+              if size["hi"] > size["lo"] else "    frac = np.full(z.shape, 0.5)",
+              f"    sizes = np.sqrt({X._num(size['min'])} ** 2 + frac * "
+              f"({X._num(size['max'])} ** 2 - {X._num(size['min'])} ** 2))"]
+    else:
+        L.append(f"    sizes = np.full(z.shape, {X._num(dt['size'])})")
+    flt = dt.get("filter")
+    if flt:
+        op = "<=" if flt["op"] == "<=" else ">="
+        L += [f"    # Only where {flt['var']} {op} {X._num(flt['value'])}",
+              f"    _, _, only = {fetch.format(k=f'{k}_filter')}",
+              "    with np.errstate(invalid='ignore'):",
+              f"        keep &= np.ravel(only).astype(float) {op} {X._num(flt['value'])}"]
+    L += ["    big_first = np.argsort(-sizes[keep], kind='stable')   # small dots on top",
+          "    lon, lat, z, sizes = (a[keep][big_first] for a in (lon, lat, z, sizes))",
+          f"    shading = ax.scatter(lon, lat, c=z, s=sizes ** 2, marker={dt['marker']!r}, "
+          f"edgecolors={dt['edge']!r}, linewidths={X._num(dt['width'])}, {args}, "
+          "transform=ccrs.PlateCarree())"]
+    if size and size.get("key", True):
+        from esdtools.render.fields import dot_diameters, nice_sizes, _label_text
+        vals = nice_sizes(size["lo"], size["hi"])
+        dia = [float(dot_diameters([v], size["lo"], size["hi"], size["min"], size["max"])[0])
+               for v in vals]
+        rows = ", ".join(f"({_label_text(v)!r}, {X._num(round(x, 2))})"
+                         for v, x in zip(vals, dia, strict=True))
+        L += ["    # A key of the sizes, in the map's lower left corner",
+              "    from matplotlib.lines import Line2D",
+              f"    handles = [Line2D([], [], linestyle='none', marker={dt['marker']!r}, "
+              "markersize=size, markerfacecolor='#BFC6D1',",
+              "                      markeredgecolor='#4B5B73', markeredgewidth=0.8, "
+              "label=text)",
+              f"               for text, size in [{rows}]]",
+              f"    key = ax.legend(handles=handles, title={(size.get('label') or size['var'])!r}, "
+              "loc='lower left', fontsize=8,",
+              f"                    title_fontsize=8, labelspacing={X._num(round(max(0.6, size['max'] / 28.0), 2))}, "
+              "framealpha=0.85)",
+              "    ax.add_artist(key)"]
+    labels = dt.get("labels")
+    if labels and labels.get("items"):
+        rows = [f"        ({it['lon']:.4f}, {it['lat']:.4f}, {it['text']!r}, {it['ha']!r}, "
+                f"{it['va']!r}, {X._num(round(it['dx'], 1))}, {X._num(round(it['dy'], 1))}),"
+                for it in labels["items"]]
+        L += ["    # The labels as Plot Studio placed them (beside their dots, none covering "
+              "another)",
+              "    labels = ["] + rows + [
+              "    ]",
+              "    for x, y, text, ha, va, dx, dy in labels:",
+              "        ax.annotate(text, (x, y), xycoords=ccrs.PlateCarree()._as_mpl_transform(ax),",
+              f"                    xytext=(dx, dy), textcoords='offset points', ha=ha, va=va, "
+              f"fontsize={X._num(labels['size'])},",
+              f"                    color={labels['color']!r})"]
+    return L
+
+
 def script(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.LayerData],
            opts: Dict[str, Any], store: dm.DatasetStore, width_in: float, height_in: float,
            app_version: str = "") -> str:
@@ -686,6 +802,8 @@ def script(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Laye
     order = X.plan_loaders(shown, specs)
     for index, k in order.items():
         loaders += ["", ""] + X.any_loader(k, specs[index], store, needs, specs, order)
+    for k, suffix, aux in dot_aux_specs(specs, order):
+        loaders += ["", ""] + X.any_loader(f"{k}_{suffix}", aux, store, needs, specs, order)
     modules = cmap_modules(calls)
 
     body: List[str] = []
@@ -716,6 +834,8 @@ def script(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Laye
     a("")
     out += body
     out += X.loader_helpers(needs)
+    if any("open_other(" in ln for ln in loaders):
+        out += ["", X._readers_source()]      # (a table, GRIB, NumPy ...: its reader)
     if any(r["call"] == "outline" for r in calls):
         out += X.outline_helpers()
     while loaders and not loaders[0].strip():

@@ -24,7 +24,7 @@ from esdtools.core import timeline
 from esdtools.core.unit_text import shown as shown_units
 from esdtools.render.defaults import (
     bare_state, cbar_geometry, key_bands, options_for, OVERLAY_ZORDER, POINTS_PER_PIXEL,
-    _text_kw, text_part, title_gap, title_side_gap,
+    _text_kw, text_part, title_gap, title_side_gap, ylabel_rotation,
 )
 from esdtools.render.layer_data import LayerData
 from esdtools.render.levels import fill_units
@@ -371,6 +371,12 @@ def _build_figure(state: Dict[str, Any], layers: Sequence[LayerData],
     n_before_overlay = len(_children_of(ax))
     if opts["show_map"]:
         _draw_overlay(ax, state, opts)
+    regions = opts.get("regions") or {}
+    if regions.get("show", "none") != "none" and opts.get("show_overlays", True):
+        # The standard regions (Overlays › Standard regions: AR6, CMIP7).
+        from esdtools.render import region_outlines
+        with perf.step("build: standard regions"):
+            region_outlines.draw(ax, regions, halo=pal.get("background", "#FFFFFF"))
     if opts.get("annotations") and opts.get("show_overlays", True):
         with perf.step("build: overlays"):
             _draw_annotations(ax, opts)
@@ -429,6 +435,21 @@ def _build_figure(state: Dict[str, Any], layers: Sequence[LayerData],
     with perf.step("build: colorbars, axis titles"):
         _place_extras(fig, ax, bars, pal, opts, pads, W_pt, H_pt,
                       units=shown_units(next((d.units for d in layers if d.units), "")))
+    # A small map in a corner (Overlays › Map inset), once the map's place is settled.
+    from esdtools.render import insets
+    if insets.is_on(opts) and opts["show_map"]:
+        def draw_layer(ax2, d, tr2):
+            if d.kind in ("filled", "gridded"):
+                _draw_field(ax2, d, tr2)
+            elif d.kind == "contour":
+                _draw_contour(ax2, d, tr2, labels=False)
+            elif d.kind == "vector":
+                _draw_vector(ax2, d, tr2, text, correct=bool(opts.get("vector_correct", True)))
+        with perf.step("build: inset"):
+            try:
+                insets.draw(fig, ax, drawn_state, layers, opts, crs, draw_layer)
+            except Exception:                  # noqa: BLE001 - the inset, never the figure
+                pass
     caxes = {bar.owner: bar.cax for bar in bars if bar.cax is not None}
     for bar in bars:
         if bar.cax is not None:
@@ -596,7 +617,7 @@ def _margins(state: Dict[str, Any], opts: Dict[str, Any], cg) -> Dict[str, float
     if axes.get("ylabel"):
         part = text_part(_axes_group(axes), "ylabel", "#000000")
         across = part["size"] * 1.4 + 6
-        if _ylabel_rotation(axes) == 0:            # written level: as wide as its words
+        if ylabel_rotation(axes) == 0:            # written level: as wide as its words
             across = part["size"] * 0.6 * len(str(axes["ylabel"])) + 8
         out["ylabel"] = across + max(0.0, -part["dx"])
     return out
@@ -606,14 +627,6 @@ def _axes_group(axes: Dict[str, Any]) -> Dict[str, Any]:
     g = dict(axes)
     g["size"] = axes.get("size") or 10.0
     return g
-
-
-def _ylabel_rotation(axes: Dict[str, Any]) -> int:
-    try:
-        r = int(axes.get("ylabel_rotation", 90))
-    except (TypeError, ValueError):
-        return 90
-    return r if r in (0, 90, 270) else 90
 
 
 def _place_extras(fig, ax, bars: List[_Bar], pal: Dict[str, str], opts: Dict[str, Any],
@@ -638,7 +651,7 @@ def _place_extras(fig, ax, bars: List[_Bar], pal: Dict[str, str], opts: Dict[str
         part = text_part(group, "ylabel", text)
         xy = (pos.x0 - (pads["left"] + 2) / W_pt + part["dx"] / W_pt,
               (pos.y0 + pos.y1) / 2 + part["dy"] / H_pt)
-        kw = dict(ha="right", va="center", rotation=_ylabel_rotation(axes), **_text_kw(part))
+        kw = dict(ha="right", va="center", rotation=ylabel_rotation(axes), **_text_kw(part))
         words = fill_units(axes["ylabel"], units)
         fig.text(*xy, words, **kw)
         _rec({"call": "figtext", "xy": xy, "text": words, "kw": kw})

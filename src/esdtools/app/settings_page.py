@@ -2,7 +2,7 @@
 settings_page.py
 
 The Settings page: application-wide preferences, saved between sessions
-(see app_settings.py).
+(see core/settings.py).
 """
 from __future__ import annotations
 
@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.tools.theme_builder.link import ThemePicker
 from esdtools.core import data_model as dm
 from esdtools.ui import fonts
+from esdtools.ui import controls as C
 from esdtools.ui import theme as T
 from esdtools.ui.widgets import (
     Card, DangerButton, GhostButton, SectionTitle, SegmentedControl, Switch, fit_fields,
@@ -274,6 +275,13 @@ class SettingsPage(QWidget):
                   "Saved figures use all the data, whatever the screen's Detail. (Format "
                   "and size are set in the Save figure window.)")
         self._controls["save_full"] = sw
+        sw = Switch(True)
+        sw.toggled.connect(lambda on: self._set("save_check", bool(on)))
+        self._row(grid, "Check before saving", sw,
+                  "Before a figure is saved, look for text too small to read at that size, "
+                  "a colorbar without units, rainbow or red-green colors and a legend over "
+                  "the data.")
+        self._controls["save_check"] = sw
 
         # -- speed -------------------------------------------------------------------
         grid = self._card("clock", "Speed")
@@ -341,18 +349,7 @@ class SettingsPage(QWidget):
         self.col.addWidget(card)
         return grid
 
-    def _row(self, grid: QGridLayout, text: str, widget: QWidget, tip: str = ""):
-        row = grid.rowCount()
-        label = QLabel(text)
-        label.setObjectName("FieldLabel")
-        grid.addWidget(label, row, 0, Qt.AlignLeft | Qt.AlignVCenter)
-        grid.addWidget(widget, row, 1, Qt.AlignLeft | Qt.AlignVCenter)
-        if tip:
-            note = QLabel(tip)
-            note.setObjectName("Muted")
-            note.setWordWrap(True)
-            grid.addWidget(note, row, 2)
-            widget.setToolTip(tip)
+    _row = staticmethod(C.setting_row)   # (ui/controls.py)
 
     def _seg(self, grid, key: str, text: str, options, tip: str = ""):
         seg = SegmentedControl(options, spacing=BUTTON_GAP)

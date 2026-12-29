@@ -127,7 +127,12 @@ preferences, the time bar, the frame-saving window); they belong in `ui/`.
 
 | Module | What it holds |
 |---|---|
-| `data_model.py` | Opening files and file patterns (`tas_*.nc`, `{1990..1999}`, `re:`), variables, time and level labels, `LayerSpec`, validation, vector pairing |
+| `data_model.py` | Every name of the five modules below, in one place (`from esdtools.core import data_model as dm`) |
+| `layer_spec.py` | The plot types, `LayerSpec`, hatching only, one colorbar for several layers |
+| `variables.py` | What each dimension is (CF attributes, then names), `VarInfo`, geographic, staggered and unstructured coordinates, vector pairing |
+| `time_axis.py` | Time and level labels, time bounds, moving a time axis |
+| `opening.py` | Opening files and file patterns (`tas_*.nc`, `{1990..1999}`, `re:`), reading in pieces, `DatasetInfo`, `DatasetStore`; the `IN_PIECES` setting |
+| `layer_checks.py` | What stops a layer drawing, layer names, reading a layer's slice |
 | `slicing.py` | Reading the slice a layer draws: picks, means and their weights |
 | `step_dates.py` | Each time step's month, year, season and days in its month, from xarray's `.dt` accessor (every calendar alike); shared with the exported scripts' selections |
 | `significance.py` | Is an anomaly in time significant: Welch's t-test on yearly means, or a t-test for one step; field significance (FDR) |
@@ -140,8 +145,15 @@ preferences, the time bar, the frame-saving window); they belong in `ui/`.
 | `mesh.py` | Triangle meshes for curvilinear and unstructured grids |
 | `plot_state.py` | Saving and opening whole plots (`.pstudio`) |
 | `cli.py` | The command line |
+| `settings.py` | The preferences and their defaults (Qt's `QSettings`, imported only when read; without PySide6 every preference is its default) |
+| `citation.py` | How to cite ESD tools: the one reference, for every tool's How to cite page |
+| `history_words.py` | A plot's history in words (the History list, snapshots) |
 | `map_bridge.py` | Loads the map engine (`maps/`); map-state helpers |
 | `perf.py` | The timing log |
+| `table_edit.py` | Data Studio's tables: every cell as written, roles, missing values, find and replace, undo, how Plot Studio reads it (`readers.read_table`), Save as |
+| `nc_edit.py` | Data Studio's netCDF files: attributes, storage (type, packing, fill value, compression), CF hints, sizes, Save as with history, the steps as xarray code |
+| `file_check.py` | Data Studio's Check: every variable's numbers and `data_check` findings |
+| `nc_subset.py` | Data Studio's Subset and Join: a file cut by variables, region, time and levels; a point's record or a region's mean as a table; files joined along time (repeats, gaps) |
 
 ## render/ (no Qt)
 
@@ -183,7 +195,7 @@ preferences, the time bar, the frame-saving window); they belong in `ui/`.
 | `naturalearth.py`, `relief.py`, `nightlights.py`, `image_store.py` | Natural Earth data, shaded relief, night lights, and the images kept on disk |
 | `shapes.py` | Rectangles, ovals and lines on the map |
 | `figure_export.py` | Saving the map as a figure |
-| `citation.py` | Projection Studio's name and version; its citation is Plot Studio's (app/cp_citation.py) |
+| `citation.py` | Projection Studio's name and version; its citation is Plot Studio's (core/citation.py) |
 
 ## ui/ (shared by every tool)
 
@@ -206,7 +218,9 @@ preferences, the time bar, the frame-saving window); they belong in `ui/`.
 
 | Module | What it holds |
 |---|---|
-| `window.py` | Main window: an `AppShell` with Plot Studio's tools, the layer list under the sidebar's buttons, layers, saving and opening plots, start-up (`main()`) |
+| `window.py` | Main window: an `AppShell` with Plot Studio's tools, the layer list under the sidebar's buttons, start-up (`main()`); its other parts are mixins, one file each |
+| `window_plots.py`, `window_layers.py`, `window_figures.py`, `window_exercises.py` | The main window's parts: saving and opening plots; the layer list's menu (rename, duplicate, move, delete, layers made from the plot); the Figure page and series; exercises |
+| `loading_plot.py` | The small window shown while a saved plot is restored |
 | `pages.py` | Registers the window's own pages as tools (Load Data, Pre-process, Plot, Movie, Export data, Settings, help) |
 | `load_page.py`, `dims_panel.py` | Load Data: the layer form (`LayerEditor`: building it, Plot type, vectors, Add layer) and its Dimensions section; the form's other parts are mixins, one file each |
 | `load_common.py` | Load Data's helpers: the path box's Tab completion, the detail bar, the time-bounds row |
@@ -215,8 +229,8 @@ preferences, the time bar, the frame-saving window); they belong in `ui/`.
 | `preprocess_common.py` | Pre-process's lists of choices and notes, and its small widgets (`MonthPicker`, `RowsChoice`, `FileCombo`) |
 | `preprocess_calendar.py`, `preprocess_dims.py`, `preprocess_averages.py`, `preprocess_reference.py`, `preprocess_mask.py`, `preprocess_units.py` | Pre-process's parts: Calendar and Calculate; step cards and dimensions; Averages and Anomaly; the reference field; Mask and Hide values; Units |
 | `movie_page.py`, `export_page.py`, `frame_dialog.py`, `time_bar.py` | Movie, Export data, frame saving, the time bar |
-| `settings_page.py`, `app_settings.py` | Settings and saved preferences, the scroll guard |
-| `help_pages.py`, `cp_citation.py` | How to, How to cite |
+| `settings_page.py` | The Settings page (the preferences are in `core/settings.py`, the scroll guard in `ui/scroll_guard.py`) |
+| `help_pages.py` | How to, How to cite (the reference is in `core/citation.py`) |
 
 ## tools/ (the tools and their registry)
 
@@ -235,7 +249,10 @@ preferences, the time bar, the frame-saving window); they belong in `ui/`.
 
 | Module | What it holds |
 |---|---|
-| `workspace.py` | `MapWorkspace`: the map, the deck (on the sidebar's darker colors) over the Map, Overlays and Views tabs, undo and redo, Save figure, the map's code; the hooks a subclass fills in |
+| `workspace.py` | `MapWorkspace`: the map, the deck over the Map, Overlays and Views tabs, the hooks a subclass fills in; its other parts are mixins, one file each |
+| `workspace_history.py`, `workspace_saving.py` | `MapWorkspace`'s parts: undo and redo; saved views, the map's code, Save figure and its check |
+| `deck.py` | The deck's buttons and tabs (on the sidebar's darker colors), dragging them into a new order, the menus' style |
+| `jobs.py`, `save_dialog.py` | Work on worker threads (reading, writing scripts, saving figures); Save figure's dialog |
 | `canvas.py` | The interactive map (`ui/maps/map_canvas.py`) drawing the whole figure, and overlay editing |
 | `map_panel.py` | The Map tab: projection at the top, view, map content, fills, detail, lines, titles, axis titles; the Images and Detail per layer windows; asking before large downloads |
 | `overlay_panel.py` | The Overlays tab: markers, text, arrows, shapes, tables; cities; day and night |
@@ -281,6 +298,23 @@ shows for it, and Reset everything (Settings) calls it on every page.
 
 Adding an analysis: an entry in catalog.ANALYSES; its calculation goes in
 core/ (no Qt), and the page's run() calls it.
+
+## tools/data_studio/ (Data Studio, a separate app)
+
+A look inside data files before plotting them, and tidied copies (never the
+original). Start it with `data-studio` or `python -m esdtools.tools.data_studio`.
+The work is in core/ (table_edit.py, nc_edit.py, file_check.py: no Qt).
+
+    app.py            the window (ui/shell.AppShell), its pages, files dropped on it
+    common.py         the top bar, the settings column, labels above fields, dialogs
+    tables_page.py    Tables: the cells (a model over the DataFrame), how Plot
+                      Studio reads it, missing values, find and replace, dates
+    netcdf_page.py    netCDF: the file's tree, attributes, storage, CF hints, size
+    subset_page.py    Subset: a preview with the box, variables, region, time, levels,
+                      size, a point's record or a region's mean as CSV
+    join_page.py      Join: the files, what is joined and what is left out, the result
+    check_page.py     Check: every variable, read on a thread of its own
+    pages.py          How to, About, How to cite
 
 ## tools/theme_builder/ (Theme Builder, a separate app and a plug-in)
 

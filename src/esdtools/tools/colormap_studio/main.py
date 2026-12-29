@@ -71,6 +71,7 @@ from mode_splice import SpliceMode
 from mode_discretize import DiscretizeMode
 from mode_scratch import ScratchMode
 from mode_rebalance import RebalanceMode
+from mode_recolor import RecolorMode
 from mode_image import FromImageMode
 from mode_about import CitationMode, HowToMode
 import vision
@@ -1165,6 +1166,19 @@ class MainWindow(QMainWindow):
         # two groups instead.
         self.nav_splice = NavButton("\u29C9", "Splice")
         self.nav_rebalance = NavButton("\u25D1", "Rebalance")
+        self.nav_recolor = NavButton("", "Recolor")
+        try:
+            from PySide6.QtCore import QSize as _QSize
+
+            from esdtools.ui import icons as _icons
+            self.nav_recolor.setText("  Recolor")
+            self.nav_recolor.setIcon(_icons.icon("palette", side['text'], 20,
+                                                 active_color="#FFFFFF"))
+            self.nav_recolor.setIconSize(_QSize(20, 20))
+        except Exception:                      # noqa: BLE001 - no shared icons: a mark
+            self.nav_recolor.setText("  \u25D2   Recolor")
+        self.nav_recolor.setToolTip("New colors at a colormap's start, middle and end, "
+                                    "keeping its steps; or a smooth one through 3 colors")
         self.nav_discretize = NavButton("\u25A6", "Discretize")
         self.nav_scratch = NavButton("\u270B", "From scratch")
         self.nav_image = NavButton("", "From image")
@@ -1179,7 +1193,7 @@ class MainWindow(QMainWindow):
         except Exception:                      # noqa: BLE001 - no shared icons: a mark
             self.nav_image.setText("  \u25A3   From image")
         self.nav_image.setToolTip("A colormap like the one in a picture of a colorbar")
-        for btn in (self.nav_splice, self.nav_rebalance,
+        for btn in (self.nav_splice, self.nav_rebalance, self.nav_recolor,
                     self.nav_discretize, self.nav_image, self.nav_scratch):
             side_layout.addWidget(btn)
         self.nav_splice.setChecked(True)
@@ -1240,6 +1254,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.splice_mode = SpliceMode()
         self.rebalance_mode = RebalanceMode()
+        self.recolor_mode = RecolorMode()
         self.discretize_mode = DiscretizeMode()
         self.scratch_mode = ScratchMode()
         self.image_mode = FromImageMode()
@@ -1248,7 +1263,7 @@ class MainWindow(QMainWindow):
         # One list, used for the stack order, the nav buttons, the project
         # file and the preview wiring — so adding a tab cannot leave one of
         # them out of step with the others.
-        for page in (self.splice_mode, self.rebalance_mode,
+        for page in (self.splice_mode, self.rebalance_mode, self.recolor_mode,
                      self.discretize_mode, self.image_mode, self.scratch_mode,
                      self.howto_mode, self.citation_mode):
             self.stack.addWidget(page)
@@ -1304,7 +1319,7 @@ class MainWindow(QMainWindow):
         # screen can still emit — changing N makes the splice tab resample
         # wherever you are — and an untagged connection would let it paint
         # over the preview of the tab you are actually looking at.
-        for page in (self.splice_mode, self.rebalance_mode,
+        for page in (self.splice_mode, self.rebalance_mode, self.recolor_mode,
                      self.discretize_mode, self.scratch_mode, self.image_mode):
             page.colormapChanged.connect(self._colors_changed_from(page))
         self.image_mode.sendTo.connect(self._from_image_to)
@@ -1376,7 +1391,7 @@ class MainWindow(QMainWindow):
 
     def _nav_buttons(self) -> List[NavButton]:
         """The sidebar buttons, in the same order as the pages they show."""
-        return [self.nav_splice, self.nav_rebalance, self.nav_discretize,
+        return [self.nav_splice, self.nav_rebalance, self.nav_recolor, self.nav_discretize,
                 self.nav_image, self.nav_scratch, self.nav_howto, self.nav_cite]
 
     def _fit_stack_to_page(self):
@@ -1534,7 +1549,8 @@ class MainWindow(QMainWindow):
     #: existed names it, and dropping the key would silently land such a file
     #: on Splice. Reading one now puts you on From scratch instead, which is
     #: the nearest tab that exists, and its stored state is ignored.
-    TAB_KEYS = ("splice", "rebalance", "discretize", "image", "scratch", "howto", "cite")
+    TAB_KEYS = ("splice", "rebalance", "recolor", "discretize", "image", "scratch", "howto",
+                "cite")
     RETIRED_TAB_KEYS = {"colorbar": "scratch"}
     #: The order version-2 files were written in, for reading them back.
     V2_TAB_KEYS = ("splice", "discretize", "scratch", "cite")
@@ -1543,6 +1559,7 @@ class MainWindow(QMainWindow):
         """The editable pages by project key (everything but How to cite)."""
         return (("splice", self.splice_mode),
                 ("rebalance", self.rebalance_mode),
+                ("recolor", self.recolor_mode),
                 ("discretize", self.discretize_mode),
                 ("image", self.image_mode),
                 ("scratch", self.scratch_mode))

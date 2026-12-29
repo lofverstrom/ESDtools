@@ -23,11 +23,10 @@ from widgets import (
 from mode_common import (
     BOXES_DEFAULT, BOXES_MAX, BoxKeysMixin, CARD_STYLE, CmapPicker, DRAG_MOVE, DRAG_SWAP,
     ENDS_HOLD, ENDS_STRETCH, INTERPOLATE_TIP, LOCK_LABEL, LOCK_TIP, UI_CTRL_H, UI_EDIT_STYLE,
-    UI_GHOST_COMPACT, UI_LABEL, UI_LABEL_STRONG, UI_SEGMENT_ACTIVE, UI_SEGMENT_IDLE,
-    UNLOCK_ALL_LABEL, UNLOCK_ALL_TIP, UNLOCK_LABEL, _add_match_switch, _add_percent_switch,
-    _danger_button, _danger_column, _field_label, _flex_width, _ghost_button, _number_field,
-    _primary_button, _title_row, button_lit, ends_row, open_colormap_chips,
-    selection_modifier_held, show_ends_mode,
+    UI_GHOST_COMPACT, UI_LABEL, UI_LABEL_STRONG, UNLOCK_ALL_LABEL, UNLOCK_ALL_TIP, UNLOCK_LABEL,
+    _add_match_switch, _add_percent_switch, _danger_button, _danger_column, _field_label,
+    _flex_width, _ghost_button, _number_field, _primary_button, _title_row, button_lit,
+    ends_row, open_colormap_chips, show_ends_mode,
 )
 
 
@@ -687,7 +686,7 @@ class ScratchMode(BoxKeysMixin, QWidget):
         for i, color in enumerate(self.hex_colors):
             swatch = ColorSwatch(color, deletable=True, draggable=not locks[i],
                                  index=i, group=self._drag_group)
-            swatch.clicked.connect(self._on_select_factory(i))
+            swatch.clicked.connect(self._select_index_factory(i))
             swatch.colorDropped.connect(self._on_drop_factory(i))
             # Right-click › Clear its color (as before) / Delete this box.
             swatch.clearRequested.connect(self._on_delete_factory(i))
@@ -707,22 +706,6 @@ class ScratchMode(BoxKeysMixin, QWidget):
         self._update_slot_buttons()
         self._update_readout()
         self._emit()
-
-    def set_ends_mode(self, mode: str):
-        """Empty boxes at the ends: stretch the colors that remain over the
-        whole colormap, or hold the end color across them (ends_row)."""
-        self.ends_mode = ENDS_HOLD if mode == ENDS_HOLD else ENDS_STRETCH
-        show_ends_mode(self)
-        self._emit()
-
-    def set_drag_mode(self, mode: str):
-        """Choose what a drag does, and show which is active (as on Discretize)."""
-        self.drag_mode = DRAG_MOVE if mode == DRAG_MOVE else DRAG_SWAP
-        for btn, value in ((self.drag_move_btn, DRAG_MOVE),
-                           (self.drag_swap_btn, DRAG_SWAP)):
-            active = value == self.drag_mode
-            btn.setChecked(active)
-            btn.setStyleSheet(UI_SEGMENT_ACTIVE if active else UI_SEGMENT_IDLE)
 
     def _on_move_requested(self, target: ColorSwatch, source_index: int):
         """Drag a box onto another, doing what the Drag control says.
@@ -749,16 +732,6 @@ class ScratchMode(BoxKeysMixin, QWidget):
         self._rebuild_grid(select=dst, new_index=-1)
 
     # -- the tools card (the same actions as Discretize) --------------------
-    def _nearest_color(self, start: int, step: int) -> Optional[str]:
-        """The first real color at or beyond `start`, walking in `step`:
-        an empty box is a hole, not a color to blend with."""
-        i = start
-        while 0 <= i < len(self.hex_colors):
-            if self.hex_colors[i]:
-                return self.hex_colors[i]
-            i += step
-        return None
-
     def _insert_blended(self, index: int, left: Optional[str], right: Optional[str]):
         if self.n_slots >= BOXES_MAX:
             return
@@ -929,15 +902,6 @@ class ScratchMode(BoxKeysMixin, QWidget):
         self.interpolate_btn.setEnabled(self.can_interpolate())
         self.clear_all_btn.setEnabled(
             any(self.hex_colors) or self.custom_chip_grid.count() > 0)
-
-    def _on_select_factory(self, index: int):
-        def _select(_swatch):
-            # Shift extends the range from the anchor; a plain click starts a
-            # new one there. The tab takes the keyboard, so arrows, Backspace
-            # and Ctrl/Cmd+C / V act on the boxes rather than a text field.
-            self.setFocus()
-            self.select_box(index, extend=selection_modifier_held())
-        return _select
 
     def _on_drop_factory(self, index: int):
         def _drop(_swatch, hex_color: str):

@@ -14,13 +14,14 @@ from PySide6.QtWidgets import (
 import cmap_utils as cu
 from widgets import (
     PercentRuler, ReverseToggle, WeightTrack, FractionField, CmapComboBox,
-    link_slider_and_field, picker_names, sync_category_items, confirm, FoldRow,
+    link_slider_and_field, picker_names, confirm, FoldRow,
 )
 from mode_common import (
-    BOXES_DEFAULT, BOXES_MIN, CMAP_ICON_W, LEVELS_MAX, REBALANCE_LABEL_MIN_W, UI_COMBO_STYLE,
-    UI_CTRL_H, UI_EDIT_STYLE, UI_FS, UI_LABEL, _add_match_switch, _add_percent_switch, _combo,
-    _danger_button, _field_label, _flex_width, _ghost_button, _number_field, _selected_source,
-    _source_combo, _stretch_words, _title_row, add_default_menu, segment_pair, style_segment,
+    BOXES_DEFAULT, BOXES_MIN, CMAP_ICON_W, SourceListMixin, LEVELS_MAX, REBALANCE_LABEL_MIN_W,
+    UI_COMBO_STYLE, UI_CTRL_H, UI_EDIT_STYLE, UI_FS, UI_LABEL, _add_match_switch,
+    _add_percent_switch, _combo, _danger_button, _field_label, _flex_width, _ghost_button,
+    _number_field, _source_combo, _stretch_words, _title_row, add_default_menu, segment_pair,
+    style_segment,
 )
 
 
@@ -43,7 +44,7 @@ REBALANCE_DEFAULT_POINT = 0.5
 SHIFT_MIN, SHIFT_MAX = -100, 100
 
 
-class RebalanceMode(QWidget):
+class RebalanceMode(SourceListMixin, QWidget):
     """Redistribute a single colormap's weight along the bar.
 
     The splice tab weights whole colormaps against each other. This does the
@@ -392,37 +393,6 @@ class RebalanceMode(QWidget):
 
     def _available_names(self) -> List[str]:
         return picker_names(self.cat_combo, self.source_key, exclude=self.STUDIO_KEY)
-
-    def _populate_sources(self, prefer: Optional[str] = None) -> str:
-        names = self._available_names()
-        if not names:
-            self.source_key = cu.MATPLOTLIB_SOURCE
-            names = cu.all_colormap_names()
-        keep = prefer if prefer in names else None
-        selected = self.source_combo.set_names(names, keep)
-        sync_category_items(self.cat_combo, self.source_key)
-        return selected
-
-    def refresh_sources(self):
-        """Re-read the source list, for when this tab comes back into view.
-
-        The other tabs have been publishing while this one was hidden, so
-        both the list of this project's colormaps and the swatches beside
-        them may be out of date. Keeps the current selection if it is still
-        there.
-        """
-        if self.source_key == cu.STUDIO_SOURCE:
-            self._populate_sources(prefer=self.source_name)
-        self.source_combo.refresh_studio_icons()
-
-    def _on_package_changed(self, _index: int):
-        key = _selected_source(self.package_combo)
-        if key == self.source_key:
-            return
-        self.source_key = key
-        selected = self._populate_sources(prefer=self.source_name)
-        if selected and selected != self.source_name:
-            self._on_source_changed(selected)
 
     def _on_category_changed(self, _category: str):
         selected = self._populate_sources(prefer=self.source_name)

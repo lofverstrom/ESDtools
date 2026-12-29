@@ -289,8 +289,36 @@ def _scan_minmax(arr: np.ndarray) -> Optional[Tuple[float, float]]:
     return (float(finite.min()), float(finite.max())) if finite.size else None
 
 
+#: Ends: how much of each tail the colorbar leaves out (percent of the grid
+#: points), so a few extreme values don't stretch it: 0 = the minimum and
+#: maximum; 2 = the 2nd to the 98th percentile; 5 = the 5th to the 95th.
+TAILS = (0.0, 2.0, 5.0)
+
+
+def _tails(s: Dict[str, Any]) -> float:
+    try:
+        t = float(s.get("tails") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return t if 0.0 < t < 50.0 else 0.0
+
+
+def percentile_range(z: np.ndarray, tails: float) -> Optional[Tuple[float, float]]:
+    """(the `tails`th, the (100 − `tails`)th percentile) of the finite values
+    (masked ones left out), or None when there are none."""
+    arr = np.ma.compressed(z) if np.ma.isMaskedArray(z) else np.asarray(z).ravel()
+    if arr.dtype.kind not in "fiu":
+        return None
+    arr = arr[np.isfinite(arr)]
+    if not arr.size:
+        return None
+    lo, hi = np.percentile(arr, [tails, 100.0 - tails])
+    return float(lo), float(hi)
+
+
 def value_range(z: np.ndarray, s: Dict[str, Any]) -> Tuple[float, float]:
-    """(lo, hi) for a field: its extremes, centred on zero, or the typed levels'."""
+    """(lo, hi) for a field: its extremes (or, with Ends, percentiles: the
+    5th to the 95th, say), centred on zero, or the typed levels'."""
     mode = s.get("range", "auto")
     held = s.get("_held_range")
     if held and mode in ("auto", "symmetric") and len(held) == 2:
@@ -299,6 +327,13 @@ def value_range(z: np.ndarray, s: Dict[str, Any]) -> Tuple[float, float]:
         return float(held[0]), float(held[1])
     mm = finite_minmax(z)
     lo, hi = mm if mm is not None else (0.0, 1.0)
+    tails = _tails(s) if mode in ("auto", "symmetric") else 0.0
+    if tails and mm is not None:
+        # Ends › 5th–95th: the percentiles, not the extremes (the colorbar's
+        # arrows take what is beyond). Symmetric: of each side as chosen below.
+        pr = percentile_range(z, tails)
+        if pr is not None:
+            lo, hi = pr
     if mode == "manual":
         edges, _ticks = manual_levels(s)
         if edges is not None:
@@ -311,6 +346,12 @@ def value_range(z: np.ndarray, s: Dict[str, Any]) -> Tuple[float, float]:
             m = abs(lo)
         elif which == "value" and s.get("sym_value"):
             m = abs(float(s["sym_value"]))
+        elif tails and mm is not None:
+            # Larger side, from the percentiles: the (100 − tails)th percentile
+            # of the size of the values (|z|), as is usual for anomalies.
+            arr = np.ma.compressed(z) if np.ma.isMaskedArray(z) else np.asarray(z).ravel()
+            arr = np.abs(arr[np.isfinite(arr)]) if arr.dtype.kind in "fiu" else arr[:0]
+            m = float(np.percentile(arr, 100.0 - tails)) if arr.size else max(abs(lo), abs(hi))
         else:
             m = max(abs(lo), abs(hi))
         m = m or 1.0

@@ -70,11 +70,10 @@ class CorrelationResult:
 
 
 def ranks(v: np.ndarray) -> np.ndarray:
-    """Ranks 1..n of `v` (no NaN), ties sharing their mean rank."""
-    u, inv, counts = np.unique(v, return_inverse=True, return_counts=True)
-    upto = np.cumsum(counts)
-    mean_rank = (upto - counts + 1 + upto) / 2.0
-    return mean_rank[inv]
+    """Ranks 1..n of `v` (no NaN), ties sharing their mean rank.
+    Borrowed: scipy.stats.rankdata (method "average")."""
+    from scipy.stats import rankdata
+    return rankdata(v, method="average")
 
 
 def _pearson(x: np.ndarray, y: np.ndarray, ok: np.ndarray):
@@ -201,7 +200,7 @@ def run(da, time_dim: str, x_values, x_times, opts: CorrelationOptions, lat_name
     cal = F.calendar_of(ft) if ft is not None else None
     times = None
     if cal is not None:
-        times = cal.years + (cal.months - 1) / 12.0 + (cal.days - 1) / 365.25
+        times = cal.decimal_years
     res = solve(values, x, opts, months, times, progress.part(0.6, 0.97))
     res.notes.append(f"matched {how}: {len(fi)} steps")
     label = name or "the field"

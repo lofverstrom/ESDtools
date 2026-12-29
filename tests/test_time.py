@@ -189,6 +189,37 @@ def test_make_movie_reads_each_step(tmp_path):
         assert os.path.basename(result["frames"][0]) == "tas_2000-01-06T00-00_step006.png"
 
 
+def test_make_movie_keeps_a_poster_frame(tmp_path):
+    """Movie › Poster frame: the chosen frame as a PNG beside the movie."""
+    with _patched():
+        layers, store = _layers(), _Store()
+
+        def fake_prepare(specs, store_, **_kw):
+            d = mr.LayerData(0, "filled", "T", np.arange(4.0), np.arange(3.0),
+                             z=np.full((3, 4), float(specs[0].time_index)),
+                             settings=mr.settings_for("filled", {}))
+            return [d], []
+
+        def fake_render(state, datas, w, h, dpi, opts):
+            out = np.zeros((h, w, 4), np.uint8)
+            out[..., 0] = 40 * int(datas[0].z[0, 0] % 5)       # (each frame its own red)
+            return out
+
+        saved = mr.prepare_layers, mr.render
+        mr.prepare_layers, mr.render = fake_prepare, fake_render
+        try:
+            job = movie.MovieJob(layers=layers, store=store, state={}, opts={},
+                                 deltas=[0, 1, 2], path=str(tmp_path / "x.gif"), fmt="gif",
+                                 width_px=16, height_px=8, poster="last")
+            result = movie.make_movie(job)
+        finally:
+            mr.prepare_layers, mr.render = saved
+        from PIL import Image
+        assert result["poster"] == str(tmp_path / "x_poster.png")
+        with Image.open(result["poster"]) as im:
+            assert im.size == (16, 8) and im.getpixel((0, 0))[0] == 40 * (7 % 5)
+
+
 def test_held_range_is_used_for_levels():
     s = mr.settings_for("filled", {})
     z = np.linspace(0, 1, 12).reshape(3, 4)
@@ -296,3 +327,15 @@ def test_file_patterns(tmp_path=None):
     assert text.endswith("tas_199") and len(names) == 3
     text, names = dm.complete_path(os.path.join(folder, "p"))
     assert text.endswith("pr_1990.nc") and names == ["pr_1990.nc"]
+
+
+def test_layers_put_apart_in_time_stay_apart():
+    # One field's January and July as two layers, lined up by date: the time bar
+    # moves both, half a year apart, rather than putting July on January's date.
+    labels = [f"m{i}" for i in range(24)]
+    times = [timeline.LayerTime(pos=0, index=0, count=24, labels=labels, values=list(range(24))),
+             timeline.LayerTime(pos=1, index=6, count=24, labels=labels, values=list(range(24)))]
+    at = timeline.aligned(times, 3)
+    assert at[0][0] == 3 and at[1][0] == 9
+    times[1].index = 0                                     # lined up: as before
+    assert timeline.aligned(times, 3)[1][0] == 3

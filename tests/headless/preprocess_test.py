@@ -454,9 +454,19 @@ def check_long_dropdowns():
     assert "cbar_auto" not in b.settings
     assert dm.default_colorbars([a, b]) == [] and b.settings["colorbar"] is True
     panel.set_clash_note(dm.clash_note([a, b]))
-    assert panel.clash_note.isVisible() and "cover each other" in panel.clash_note.text()
+    notes = panel.notices.notes()
+    assert not panel.notices.isHidden() and "cover each other" in notes[0].text
+    assert notes[0].short == "overlapping fills" and "1 note" == panel.notices.count.text()
+    assert [f[0] for f in notes[0].fixes] == ["Opacity 0.6", "Drawing order"]
+    notes[0].fixes[0][1]()                              # Opacity 0.6: done, its button goes
+    assert panel.layer.settings["alpha"] == 0.6
+    assert [f[0] for f in panel.notices.notes()[0].fixes] == ["Drawing order"]
+    panel.notices.set_open(True)
+    assert not panel.notices.body.isHidden() and panel.notices.is_open()
+    panel.notices.set_open(False)
+    assert panel.notices.body.isHidden()
     panel.set_clash_note("")
-    assert not panel.clash_note.isVisible()
+    assert panel.notices.isHidden() and panel.notices.notes() == []
 
     # -- (3, 4) the Studio buttons ----------------------------------------------------------
     assert panel.studio_btn.text() == "Open colormap studio" and panel.load_btn.text() == "Load colormap"
@@ -704,7 +714,7 @@ def check_significance():
     pg._layers = [spec]
     pg._data = [tested]
     text = pg.caption_text()
-    assert text.startswith("Colors show ") and "Made with Plot Studio" in text, text
+    assert text.startswith("Colors show ") and "Made with ESD tools" in text, text
     assert "Dots mark where the anomaly is statistically significant at 95%" in text, text
 
 

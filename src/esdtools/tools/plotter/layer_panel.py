@@ -53,6 +53,21 @@ from esdtools.tools.plotter.layer_lines import LinesPart
 from esdtools.tools.plotter.layer_vectors import VectorPart
 
 
+def _head_tools_of(card) -> list:
+    """The widgets at the right of a card's heading (Show, Reset ...)."""
+    tools = card.__dict__.get("_head_tools")
+    if tools is None:
+        return []
+    return [tools.itemAt(i).widget() for i in range(tools.count())
+            if tools.itemAt(i) is not None and tools.itemAt(i).widget() is not None]
+
+
+def locks_on(panel) -> bool:
+    """The tab locked (its Resets stay hidden: nothing to change)."""
+    from esdtools.ui import locks
+    return locks.is_locked(panel)
+
+
 class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, SignificancePart,
                  LinesPart, VectorPart, QWidget):
     """The settings tab for one layer."""
@@ -127,9 +142,15 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
 
         C, T = self.C, self.T
         kind = dm.PLOT_TYPES.get(self.kind)
-        title = C.label(f"{kind.title if kind else self.kind}  ·  {layer.variable}"
-                        + (f" / {layer.v_variable}" if self.kind == "vector" else ""), T.LABEL_STRONG)
-        title.setWordWrap(True)
+        # The plot type at the top in a word, as its buttons say (Filled: room
+        # for Show, Lock layer and Fold all); the variable, its long name and
+        # units on a small line under them (head_note). Cut with … rather than
+        # under the buttons, should it not fit.
+        words = self.TITLES.get(self.kind) or (kind.title if kind else self.kind)
+        title = C.ElidedLabel(words, T.LABEL_STRONG)
+        title.setMinimumWidth(40)
+        title.set_full_text(words)
+        title.setToolTip(f"{kind.title if kind else words}  ·  {self._variable_words()}")
         # Reset (red): every setting on this tab back to its default, after asking.
         self.reset_btn = C.ghost_button("Reset layer", lambda _c=False: self.reset_all(),
                                         "Every setting on this tab back to its default "
@@ -176,6 +197,11 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
         head.addWidget(self.lock_chip, 0, Qt.AlignTop)
         self._head_row = head
         self.col.addLayout(head)
+        # ua  ·  Eastward Wind (m/s): one small line, cut with … (kept over the
+        # boxes with the top row: ui/finder).
+        self.head_note = C.ElidedLabel(self._note_words(label))
+        self.col.addWidget(self.head_note)
+        label = self._rest_of(label)
         # How it is drawn, switched here (layer_type.py): Filled · Gridded ·
         # Lines, or for a vector Arrows · Streamlines · Barbs.
         from esdtools.tools.plotter import layer_type as LT
@@ -192,13 +218,12 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
         self.label_widget = C.label(label, T.LABEL_SMALL, wrap=True)
         self.label_widget.setVisible(bool(label))
         self.col.addWidget(self.label_widget)
-        # Another filled / gridded layer on the map too (set_clash_note).
-        self.clash_note = C.label("", T.LABEL_SMALL, wrap=True)
-        self.clash_note.setStyleSheet(
-            f"color: {T.TEXT}; font-size: {T.UI_SMALL_FS}px; padding: 6px 8px; "
-            f"border: 1px solid {T.WARNING}; border-radius: 6px;")
-        self.clash_note.setVisible(False)
-        self.col.addWidget(self.clash_note)
+        # The tab's notes, folded to one line (ui/notices.py): another filled /
+        # gridded layer on the map too (set_clash_note), with what fixes it.
+        from esdtools.ui import notices
+        self.notices = notices.NoticeTray()
+        self.col.addWidget(self.notices)
+        self._scroll = scroll
         scroll.setWidget(inner)
         outer.addWidget(scroll)
         # The cards: now, or (lazy, the Plot page's tabs) the first time the
@@ -263,6 +288,8 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
         on_map = self.view == "map"
         if self.kind == "line":
             self._build_line()
+            self._build_error()
+            self._build_trend()
         elif self.kind in ("filled", "gridded"):
             self._build_colormap()
             self._build_range(field=True)
@@ -289,6 +316,9 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
         self.folds = folding.attach(f"layer:{self.kind}", self.col, self._fold_summary,
                                     head=self._head_row)
         self.changed.connect(lambda *_: self.folds.refresh())
+        # What did I change? Each box's count of settings not at their default,
+        # and its Reset while it has some (tools/plotter/layer_changes.py).
+        self.changed.connect(lambda *_: self.show_changes())
         self._fit_row_labels()
         self._sync()
 
@@ -340,7 +370,46 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
         C.danger_style(btn)
         C.fit_text(btn, 10)
         card.add_head_widget(btn)
+        card._own_reset = btn
         return btn
+
+    def show_changes(self) -> None:
+        """Each box: how many of its settings are not at their default ("2
+        changed", named in the tooltip), and a Reset while it has some (a box
+        with a Reset of its own keeps that one, always shown)."""
+        folds = self.__dict__.get("folds")
+        if folds is None:
+            return
+        from esdtools.tools.plotter import layer_changes as lc
+        from esdtools.ui import folding
+        by_card = lc.changed_by_card(self.kind, self.layer.settings)
+        locked = locks_on(self)
+        for card in folding.find_cards(self.col):
+            title = card.title().upper()
+            keys = by_card.get(title, [])
+            words = title.capitalize()
+            box_keys = tuple(lc.keys_of(self.kind, title)) + tuple(
+                k for k in keys if k not in lc.keys_of(self.kind, title))
+            if "_crowded" not in card.__dict__:
+                # (its heading's buttons leave little room: the number alone, no Reset)
+                card._crowded = (not card.__dict__.get("_own_reset")
+                                 and bool(_head_tools_of(card)))
+            # (a click on "2 changed": this box's Reset, asked first)
+            card.set_changed(len(keys), lc.name_values(keys, self.layer.settings),
+                             on_click=(None if locked else
+                                       (lambda k=box_keys, w=words: self._reset_keys(k, w))),
+                             compact=card._crowded)
+            if "_own_reset" in card.__dict__:
+                continue
+            reset = card.__dict__.get("_changes_reset")
+            if reset is None and keys and not card._crowded:
+                # A red Reset too, while the box has changes, where its heading has
+                # room (Levels & range has Statistics & histogram there: the chip).
+                reset = self._card_reset(card, box_keys, words)
+                del card._own_reset              # (shown only while it has changes)
+                card._changes_reset = reset
+            if reset is not None:
+                reset.setVisible(bool(keys) and not locked)
 
     def _reset_keys(self, keys, what: str, ask: bool = True) -> bool:
         if ask:
@@ -356,9 +425,44 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
         return True
 
     def set_clash_note(self, text: str) -> None:
-        """Say (or stop saying) that another filled / gridded layer shares the map."""
-        self.clash_note.setText(("\u26A0  " + text) if text else "")
-        self.clash_note.setVisible(bool(text))
+        """Say (or stop saying) that another filled / gridded layer shares the map:
+        a note in the tab's notes, with Opacity 0.6 and Drawing order to fix it."""
+        from esdtools.ui import notices
+        notes = [n for n in self.notices.notes() if n.key != "overlap"]
+        if text:
+            fixes = []
+            # (the boxes may be built after the note: looked up on the click)
+            if float(self.s.get("alpha", 1.0)) > 0.6:
+                fixes.append(("Opacity 0.6", self._fix_opacity,
+                              "Make this layer a little see-through, so the one under it "
+                              "shows (Opacity, in Colormap)"))
+            fixes.append(("Drawing order", self._show_order,
+                          "Go to Drawing order, to choose which layer is on top"))
+            notes.insert(0, notices.Note("overlap", "overlapping fills", text, fixes))
+        self.notices.set_notes(notes)
+
+    def _fix_opacity(self) -> None:
+        if "alpha_field" in self.__dict__:
+            self.alpha_field.set_value(0.6)
+        self._set("alpha", 0.6)
+        clash = [n for n in self.notices.notes() if n.key == "overlap"]
+        if clash:                              # (Opacity 0.6 done: its button goes)
+            self.set_clash_note(clash[0].text)
+
+    def _show_order(self) -> None:
+        """The Drawing order box, opened and scrolled to."""
+        card = self.__dict__.get("order_card")
+        if card is None:
+            return
+        if card.is_foldable() and card.is_folded():
+            card.set_folded(False)
+        finder = getattr(getattr(self, "folds", None), "finder", None)
+        if finder is not None and finder.searching():
+            finder.clear()
+        try:
+            self._scroll.ensureWidgetVisible(card, 0, 40)
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            pass
 
     def built_for(self) -> tuple:
         """What this panel's cards depend on: the layer, its kind and view,
@@ -381,11 +485,39 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
             return
         self.plotTypeRequested.emit(key)
 
+    #: The tab's title: the plot type as its buttons name it.
+    TITLES = {"filled": "Filled", "gridded": "Gridded", "contour": "Contour",
+              "vector": "Vectors", "line": "Line plot"}
+
+    def _variable_words(self) -> str:
+        layer = self.layer
+        return str(layer.variable or "") + (
+            f" / {layer.v_variable}" if self.kind == "vector" and layer.v_variable else "")
+
+    def _data_words(self) -> str:
+        """The data's own words: its long name and units (Eastward Wind (m/s))."""
+        return str(getattr(self.data, "label", "") or "")
+
+    def _note_words(self, label: str = "") -> str:
+        """ua  ·  Eastward Wind (m/s): the variable, then its long name and units."""
+        what = self._data_words()
+        return "  ·  ".join(w for w in (self._variable_words(), what) if w)
+
+    def _rest_of(self, label: str) -> str:
+        """The tab's label less the long name and units (on head_note): the
+        time and level (0500-01-15 12:00, 250 hPa)."""
+        what = self._data_words()
+        if what and label.startswith(what):
+            return label[len(what):].lstrip(" ·").strip()
+        return label
+
     def refresh_data(self, data, label: str = "") -> None:
         """The same layer with new data (another time step, say): the cards
         stay, and show the new data's hints, levels and ranges. Quicker than
         building the panel anew, and the scroll position and focus stay."""
         self.data = data
+        self.head_note.set_full_text(self._note_words(label))
+        label = self._rest_of(label)
         self.label_widget.setText(label)
         self.label_widget.setVisible(bool(label))
         self.s = mr.settings_for(self.kind, self.layer.settings)
@@ -641,7 +773,7 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
     # ======================================================================
     def _build_order(self):
         C, T = self.C, self.T
-        card = C.Card("Drawing order")
+        card = self.order_card = C.Card("Drawing order")
         # Among the other layers: where its kind goes, or forced over (or
         # under) all of them, e.g. shading over contour lines.
         self.layer_order_seg = C.Segmented(
@@ -771,6 +903,7 @@ class LayerPanel(ColormapPart, LevelsPart, ColorbarPart, HatchPart, Significance
     # Sync: every control shows self.s, without emitting
     # ======================================================================
     def _sync(self):
+        self.show_changes()                    # (settings put back: the counts too)
         self._syncing = True
         try:
             s = self.s

@@ -1,17 +1,16 @@
 """
-cp_citation.py
+citation.py
 
 How to cite ESD tools (Earth System Dynamics tools): the one reference for
 everything in it. Plot Studio, the Studios (Projection Studio, Colormap
-Studio), Climate Analysis and Sketch Studio are all part of it, so each of their "How to
-cite" pages shows this citation (they ask for it here: apa(), bibtex()).
+Studio), Climate Analysis, Data Studio and Sketch Studio are all part of it, so each of
+their "How to cite" pages shows this citation (they ask for it here: apa(), bibtex()).
 Everything lives here, in one place (and in CITATION.cff, which GitHub and
-Zenodo read: change both together). (Named cp_citation rather than citation
-because Projection Studio has a citation module of its own, which now hands
-on to this one.)
+Zenodo read: change both together). (Projection
+Studio's maps/citation.py hands on to this one.)
 
-    Lofverstrom, M. (2026). ESD tools (Version 1.0.0) [Computer software].
-    Zenodo. https://doi.org/10.5281/zenodo.25507638
+    Lofverstrom, M. (2026). ESD tools (Version 1.1.0) [Computer software].
+    Zenodo. https://doi.org/10.5281/zenodo.25507637
 """
 from __future__ import annotations
 
@@ -26,9 +25,11 @@ AUTHOR = "Marcus Lofverstrom"
 AUTHOR_LAST, AUTHOR_FIRST_INITIAL = "Lofverstrom", "M."
 AFFILIATION = "University of Arizona"
 CITE_YEAR = "2026"
-CITE_DOI = "10.5281/zenodo.25507638"
+CITE_DOI = "10.5281/zenodo.25507637"
 CITE_URL = f"https://doi.org/{CITE_DOI}"
-#: Who publishes it: Zenodo, which archives the release and gives the DOI.
+#: Who publishes it: Zenodo, which archives each release. CITE_DOI is the
+#: project's concept DOI: it stands for every version and always leads to the
+#: newest (each release also has a DOI of its own, which is not used here).
 PUBLISHER = "Zenodo"
 
 #: What it is built on: said, not cited (there is one reference: this one).

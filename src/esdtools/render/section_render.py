@@ -15,7 +15,9 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 
 from esdtools.render import map_render as mr
-from esdtools.render.defaults import _text_kw, text_part, title_gap, title_side_gap
+from esdtools.render.defaults import (
+    _text_kw, text_part, title_gap, title_side_gap, ylabel_rotation,
+)
 from esdtools.core import timeline
 
 #: Light and dark figure colors, like the map's (Projection Studio's palette).
@@ -165,10 +167,15 @@ def build_figure(state: Dict[str, Any], layers: Sequence[mr.LayerData], width_px
             part = text_part(titles, loc, text)
             title_h = max(title_h, part["size"] * 1.4 + title_gap(titles) + max(part["dy"], 0))
     # The tick labels and the axis titles, at their sizes and gap.
-    ylab_w = ypart["size"] * 1.4 if _ylabel_rotation(sec) in (90, 270) else \
+    ylab_w = ypart["size"] * 1.4 if ylabel_rotation(sec) in (90, 270) else \
         ypart["size"] * 0.6 * 10
     left = (10 + tick_pt * 0.62 * 7 + ylabel_pad + ylab_w + 4) / W_pt
     right = 1.0 - 16 / W_pt
+    # A second axis on the right (line layers read on it): room for its
+    # numbers and title, as on the left.
+    on_right = [d for d in layers if d.kind == "line" and on_right_axis(d)]
+    if on_right:
+        right = 1.0 - (10 + tick_pt * 0.62 * 7 + ylabel_pad + ypart["size"] * 1.4 + 4) / W_pt
     top = 1.0 - (title_h + 6) / H_pt
     bottom = (8 + tick_pt * 1.4 + label_pad + xpart["size"] * 1.4 + 4) / H_pt
     # bars_out: the colorbars are made but handed back, not placed (and no
@@ -207,6 +214,17 @@ def build_figure(state: Dict[str, Any], layers: Sequence[mr.LayerData], width_px
     # Each layer's Drawing order (On top, At the bottom, by hand), as on a map.
     from esdtools.render.fields import draw_order
     layers = draw_order(layers)
+    ax2 = None
+    if on_right:
+        # Borrowed: matplotlib's Axes.twinx, a second y axis sharing x
+        # (https://matplotlib.org/stable/gallery/subplots_axes_and_figures/two_scales.html).
+        ax2 = ax.twinx()
+        if box:
+            try:
+                ax2.set_box_aspect(float(box))
+            except (TypeError, ValueError):
+                pass
+        ax2.patch.set_visible(False)
     for pos, d in enumerate(layers):
         if d.kind in ("filled", "gridded"):
             bar = mr._draw_field(ax, d, None)
@@ -216,7 +234,7 @@ def build_figure(state: Dict[str, Any], layers: Sequence[mr.LayerData], width_px
         elif d.kind == "contour":
             mr._draw_contour(ax, d, None, labels=True)
         elif d.kind == "line":
-            _draw_line(ax, d)
+            _draw_line(ax2 if (ax2 is not None and on_right_axis(d)) else ax, d)
 
     # The axes: labels, direction, scale, range.
     first = layers[0] if layers else None
@@ -233,9 +251,9 @@ def build_figure(state: Dict[str, Any], layers: Sequence[mr.LayerData], width_px
     _axis_title(fig, ax.set_xlabel(mr.fill_units(xlabel, units), labelpad=label_pad,
                                    **_text_kw(xpart)), xpart)
     _axis_title(fig, ax.set_ylabel(mr.fill_units(ylabel, units), labelpad=ylabel_pad,
-                                   rotation=_ylabel_rotation(sec),
+                                   rotation=ylabel_rotation(sec),
                                    **_text_kw(ypart)), ypart)
-    if _ylabel_rotation(sec) == 0:
+    if ylabel_rotation(sec) == 0:
         ax.yaxis.label.set_horizontalalignment("right")
     if sec.get("y_log"):
         ax.set_yscale("log")
@@ -291,6 +309,13 @@ def build_figure(state: Dict[str, Any], layers: Sequence[mr.LayerData], width_px
                 ax.grid(True, which="minor", axis=name, color=color, linewidth=width * 0.6,
                         linestyle=sec.get("grid_style") or "-", alpha=alpha * 0.5)
         ax.set_axisbelow(kind == "line")
+    if ax2 is not None:
+        _right_axis(ax2, on_right, sec, ypart, ylabel_pad, tick_pt, text, pal, fig)
+    if xa is not None and kind in ("line", "section", "hovmoller"):
+        # Shaded periods and marked dates along x (Figure tab), behind the data;
+        # the range stays as it was (a period outside it doesn't widen it).
+        from esdtools.core import line_extras as LE
+        _periods_and_dates(ax, sec, LE.axis_time(xa), text, pal, tick_pt)
     if xa is not None and xa.ticks and xa.dim == "path":
         _path_corners(ax, xa.ticks, text, pal, tick_pt)
     if opts.get("marks") and opts.get("show_overlays", True) and kind != "line":
@@ -301,7 +326,7 @@ def build_figure(state: Dict[str, Any], layers: Sequence[mr.LayerData], width_px
     leg_opts = opts
     if kind == "line" and len(layers) > 1 and lg.settings(opts)["show"] == "auto":
         leg_opts = dict(opts, legend=dict(lg.settings(opts), show="on"))
-    lg.draw_legend(ax, layers, leg_opts, text_color=text,
+    lg.draw_legend(ax2 if ax2 is not None else ax, layers, leg_opts, text_color=text,
                          face=pal.get("background", pal["figure"]),
                          edge=pal.get("outline", "#C9D2DE"))
 
@@ -371,14 +396,6 @@ def axis_group(sec: Dict[str, Any]) -> Dict[str, Any]:
             "color": sec.get("label_color")}
 
 
-def _ylabel_rotation(sec: Dict[str, Any]) -> int:
-    try:
-        r = int(sec.get("ylabel_rotation", 90))
-    except (TypeError, ValueError):
-        return 90
-    return r if r in (0, 90, 270) else 90
-
-
 def _axis_title(fig, label, part: Dict[str, Any]) -> None:
     """An axis title nudged by its ⚙ Axis titles dx, dy (points)."""
     if part["dx"] or part["dy"]:
@@ -407,6 +424,47 @@ def line_style(s) -> dict:
     return kw
 
 
+def error_style(s) -> dict:
+    """A line's error bars' look (Error bars card): bars, a shaded band or
+    both, their color (the line's unless set), the band's opacity, the caps."""
+    style = s.get("err_style") if s.get("err_style") in ("bars", "band", "both") else "band"
+    try:
+        alpha = max(0.02, min(1.0, float(s.get("err_alpha", 0.25))))
+    except (TypeError, ValueError):
+        alpha = 0.25
+    if s.get("_ghost"):
+        alpha = 0.0                         # (Swipe compare's other side: not seen)
+    try:
+        caps = max(0.0, min(12.0, float(s.get("err_capsize", 3.0))))
+    except (TypeError, ValueError):
+        caps = 3.0
+    try:
+        width = max(0.4, 0.75 * float(s.get("linewidth", 1.6)))
+    except (TypeError, ValueError):
+        width = 1.2
+    return {"style": style, "color": s.get("err_color") or s.get("color") or "#1B2638",
+            "alpha": alpha, "caps": caps, "width": width}
+
+
+def _draw_error(ax, d: mr.LayerData, x, y, profile: bool) -> None:
+    """The line's error (d.err: low and high along it): a shaded band under
+    the line, and/or a bar at each value."""
+    lo, hi = (np.asarray(a, float) for a in d.err)
+    st = error_style(d.settings)
+    if st["style"] in ("band", "both"):
+        fill = ax.fill_betweenx if profile else ax.fill_between
+        fill(x, lo, hi, color=st["color"], alpha=st["alpha"], linewidth=0, zorder=1.5)
+    if st["style"] in ("bars", "both"):
+        spread = np.vstack([np.clip(y - lo, 0, None), np.clip(hi - y, 0, None)])
+        kw = dict(fmt="none", ecolor=st["color"], elinewidth=st["width"],
+                  capsize=st["caps"], capthick=st["width"], zorder=1.8,
+                  alpha=float(d.settings.get("alpha", 1.0)))
+        if profile:
+            ax.errorbar(y, x, xerr=spread, **kw)
+        else:
+            ax.errorbar(x, y, yerr=spread, **kw)
+
+
 def _draw_line(ax, d: mr.LayerData):
     s = d.settings
     x = np.asarray(d.lon, float)
@@ -414,10 +472,107 @@ def _draw_line(ax, d: mr.LayerData):
     kw = line_style(s)
     kw["label"] = d.name
     xa, _ya = _value_axis(d)
+    if getattr(d, "err", None) is not None:
+        try:
+            _draw_error(ax, d, x, y, profile=xa is None)
+        except Exception:                      # noqa: BLE001 - the line itself is drawn
+            import traceback
+            traceback.print_exc()
     if xa is None:                         # a profile: values along x
         ax.plot(y, x, **kw)
     else:
         ax.plot(x, y, **kw)
+        t = trend_of(d)
+        if t is not None:
+            # The trend: dashed, in the line's color, over the span fitted.
+            xs = np.array([t.start, t.stop])
+            ax.plot(xs, t.at(xs), color=kw.get("color", "#1B2638"), linestyle=(0, (5, 3)),
+                    linewidth=max(1.0, 0.9 * float(kw.get("linewidth", 1.6))),
+                    alpha=float(s.get("alpha", 1.0)), zorder=kw.get("zorder", 2) + 0.1)
+
+
+def on_right_axis(d) -> bool:
+    """A line read on the second (right) axis (its Trend & y axis card)."""
+    return (getattr(d, "settings", None) or {}).get("y_axis") == "right" and \
+        getattr(d, "kind", "") == "line" and _value_axis(d)[0] is not None
+
+
+def trend_of(d):
+    """A line's trend (core/line_extras.Trend) as its Trend card sets it, or None."""
+    from esdtools.core import line_extras as LE
+    s = getattr(d, "settings", None) or {}
+    if s.get("trend", "off") != "linear" or getattr(d, "kind", "") != "line":
+        return None
+    xa, _ya = _value_axis(d)
+    if xa is None or d.z is None:
+        return None
+    time = LE.axis_time(xa)
+    return LE.fit(d.lon, d.z, LE.when(s.get("trend_from", ""), time),
+                  LE.when(s.get("trend_to", ""), time, end=True))
+
+
+def trend_words(d) -> str:
+    """"+0.19 °C per decade" for a line's trend, or ""."""
+    from esdtools.core import line_extras as LE
+    from esdtools.core.unit_text import shown as shown_units
+    t = trend_of(d)
+    if t is None:
+        return ""
+    xa, _ya = _value_axis(d)
+    return LE.words(t, shown_units(getattr(d, "units", "") or ""),
+                    LE.axis_time(xa))
+
+
+def _right_axis(ax2, layers, sec, ypart, pad, tick_pt, text, pal, fig) -> None:
+    """The second axis: its title (Figure tab, else the first layer on it,
+    with units), numbers and frame in the plot's colors."""
+    from esdtools.core.unit_text import shown as shown_units
+    from esdtools.render.defaults import is_no_label
+    first = layers[0]
+    label = "" if is_no_label(sec.get("y2label")) else (
+        sec.get("y2label") or first.label or first.name)
+    t = ax2.set_ylabel(mr.fill_units(label, shown_units(first.units)), labelpad=pad,
+                       rotation=270, va="bottom", **_text_kw(ypart))
+    _axis_title(fig, t, ypart)
+    ax2.tick_params(colors=text, labelsize=tick_pt)
+    for spine in ax2.spines.values():
+        spine.set_edgecolor(pal["outline"])
+
+
+def _periods_and_dates(ax, sec, time: bool, text: str, pal, tick_pt: float) -> None:
+    """The Figure tab's shaded periods and marked dates (core/line_extras)."""
+    import matplotlib.patheffects as pe
+    from matplotlib.transforms import blended_transform_factory
+    from esdtools.core import line_extras as LE
+    spans, _bad = LE.periods(sec.get("periods_text", ""), time)
+    dates, _bad2 = LE.marks(sec.get("dates_text", ""), time)
+    if not spans and not dates:
+        return
+    xlim = ax.get_xlim()
+    lo, hi = min(xlim), max(xlim)
+    where = blended_transform_factory(ax.transData, ax.transAxes)
+    halo = [pe.withStroke(linewidth=2.5, foreground=pal.get("figure", "#FFFFFF"))]
+    size = max(6.0, 0.9 * tick_pt)
+    shade = sec.get("period_color") or pal.get("outline", "#8A94A6")
+    for p in spans:
+        if p.stop < lo or p.start > hi:
+            continue
+        ax.axvspan(max(p.start, lo), min(p.stop, hi), color=shade, alpha=0.16, linewidth=0,
+                   zorder=0.3)
+        if p.label:
+            mid = (max(p.start, lo) + min(p.stop, hi)) / 2
+            ax.text(mid, 0.985, p.label, transform=where, ha="center", va="top",
+                    fontsize=size, color=text, zorder=6, path_effects=halo, clip_on=True)
+    line = sec.get("date_color") or pal.get("outline", "#5B6472")
+    for m in dates:
+        if not lo <= m.at <= hi:
+            continue
+        ax.axvline(m.at, color=line, linestyle=(0, (4, 3)), linewidth=0.9, zorder=1.2)
+        if m.label:
+            ax.text(m.at, 0.975, m.label + " ", transform=where, rotation=90, ha="right",
+                    va="top", fontsize=size, color=text, zorder=6, path_effects=halo,
+                    clip_on=True)
+    ax.set_xlim(xlim)
 
 
 def _path_corners(ax, ticks, text, pal, size) -> None:

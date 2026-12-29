@@ -74,4 +74,4 @@ registry.register(registry.Tool(
     key="colormap_studio", title="Colormap Studio", icon="palette", group="studios",
     order=20, build=_build, show=_show, lazy=True, own_shortcuts=True, fold=True,
     hidden=True,
-    tip="Make colormaps: splice, rebalance, discretize, or build one from scratch"))
+    tip="Make colormaps: splice, rebalance, recolor, discretize, or build one from scratch"))

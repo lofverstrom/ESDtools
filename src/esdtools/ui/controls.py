@@ -45,6 +45,49 @@ def label(text: str, style: str = T.LABEL, wrap: bool = False) -> QLabel:
     return w
 
 
+class ElidedLabel(QLabel):
+    """One line of text, cut with "…" to the room it has (the whole text in
+    its tooltip): it never makes its row wider."""
+
+    def __init__(self, text: str = "", style: str = T.LABEL_SMALL, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QSizePolicy
+        self._full = ""
+        self.setStyleSheet(style)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.setMinimumWidth(0)
+        self.set_full_text(text)
+
+    def full_text(self) -> str:
+        return self._full
+
+    def set_full_text(self, text: str) -> None:
+        self._full = str(text or "")
+        self.setToolTip(self._full)
+        self._fit()
+
+    def sizeHint(self):                        # noqa: N802 - Qt's name
+        """As tall as one line; as wide as the whole text (it gives way)."""
+        from PySide6.QtCore import QSize
+        fm = self.fontMetrics()
+        return QSize(fm.horizontalAdvance(self._full) + 2, super().sizeHint().height())
+
+    def resizeEvent(self, event):              # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        try:
+            from PySide6.QtCore import Qt as _Qt
+            width = max(0, self.contentsRect().width())
+            shown = self.fontMetrics().elidedText(self._full, _Qt.ElideRight, width) \
+                if width else self._full
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            shown = self._full
+        if shown != self.text():
+            QLabel.setText(self, shown)
+
+
 def button_text(text: str) -> str:
     """A button's text with each single "&" doubled: Qt takes "&" to mark a
     keyboard shortcut (and underlines the next letter); "&&" shows one."""
@@ -346,6 +389,23 @@ def enter_stays_in_fields(dialog: QWidget) -> None:
         button.setDefault(False)
 
 
+def setting_row(grid: QGridLayout, text: str, widget: QWidget, tip: str = "") -> None:
+    """One row of a Settings page's grid: its name, the control, and what it
+    does (also the control's tooltip). Shared by the Settings pages of Plot
+    Studio, Projection Studio and Climate Analysis."""
+    row = grid.rowCount()
+    name = QLabel(text)
+    name.setObjectName("FieldLabel")
+    grid.addWidget(name, row, 0, Qt.AlignLeft | Qt.AlignVCenter)
+    grid.addWidget(widget, row, 1, Qt.AlignLeft | Qt.AlignVCenter)
+    if tip:
+        note = QLabel(tip)
+        note.setObjectName("Muted")
+        note.setWordWrap(True)
+        grid.addWidget(note, row, 2)
+        widget.setToolTip(tip)
+
+
 def combo(items: Sequence[Tuple[str, Any]], current: Any = None) -> QComboBox:
     box = QComboBox()
     for text, data in items:
@@ -602,6 +662,141 @@ class Card(QFrame):
     def title(self) -> str:
         return self.heading.text() if self.heading is not None else ""
 
+    # -- what changed: "2 changed" beside the heading --------------------------
+    def set_changed(self, count: int, tip: str = "", on_click=None,
+                    compact: bool = False) -> None:
+        """Say how many of the card's settings differ from their defaults
+        (`tip`: which, a list of names or "a, b"); none: nothing shown. Shown folded or open. `on_click`:
+        what a click on it does (its box's Reset, which asks first); `compact`:
+        the number alone (a heading with little room)."""
+        chip = getattr(self, "_changed_chip", None)
+        if self.head_row is None:
+            return
+        if on_click is not None:
+            self._changed_action = on_click
+        if chip is None:
+            if count <= 0:
+                return
+            chip = self._changed_chip = QPushButton()
+            chip.setStyleSheet(
+                f"QPushButton {{ color: {T.ACCENT}; background: transparent; "
+                f"border: 1px solid {T.ACCENT}; border-radius: 9px; padding: 0 7px; "
+                f"font-size: 11px; font-weight: 600; }}"
+                f"QPushButton:hover {{ background: {T.ACCENT}; color: white; }}")
+            chip.setCursor(Qt.PointingHandCursor)
+            chip.setFocusPolicy(Qt.NoFocus)
+            chip.setAutoDefault(False)
+            chip.clicked.connect(lambda _c=False: self._changed_click())
+            chip.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            chip.setFixedHeight(18)              # (round ends: the radius is half of it)
+            # In a holder that takes the room the heading took, so the chip sits
+            # right after the title (_head_stretch).
+            holder = self._changed_box = QWidget()
+            box = QHBoxLayout(holder)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.addWidget(chip, 0, Qt.AlignVCenter)
+            box.addStretch(1)
+            at = self.head_row.indexOf(self.heading) + 1
+            self.head_row.insertWidget(at, holder, 0, Qt.AlignVCenter)
+            self._head_stretch(self._folded)
+        self._changed = int(count)
+        self._changed_compact = bool(compact)
+        chip.setText(str(count) if compact else f"{count} changed")
+        if compact:
+            chip.setMinimumWidth(18)
+        # One setting a row, each after a bullet (a list, not a run-on line).
+        items = [t for t in (tip if isinstance(tip, (list, tuple)) else
+                             [w.strip() for w in str(tip).split(",")]) if t]
+        import html as _html
+        rows = "".join(f"<br>&nbsp;•&nbsp; {_html.escape(t)}" for t in items)
+        click = ("<br><br><i>Click to put them back (you are asked first).</i>"
+                 if getattr(self, "_changed_action", None) else "")
+        chip.setToolTip(f"<b>{count} setting{'s' if count != 1 else ''} not at the default:"
+                        f"</b>{rows}{click}" if items else click)
+        chip.setVisible(count > 0)
+        self._fit_changed()
+        try:                                   # (and once laid out: the heading's width then)
+            QTimer.singleShot(0, self._fit_changed)
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            pass
+
+    def _room(self) -> int:
+        """The width the card has in its tab: its scroll area's view less the
+        column's sides (the card's own width can be more, if its heading
+        asks for more than there is)."""
+        from PySide6.QtWidgets import QScrollArea
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area is None:
+            return int(self.width())
+        if not getattr(self, "_room_watched", False):
+            area.viewport().installEventFilter(self)    # (the view's width changing)
+            self._room_watched = True
+        inner = area.widget()
+        m = inner.layout().contentsMargins() if inner is not None and inner.layout() else None
+        return int(area.viewport().width()) - ((m.left() + m.right()) if m is not None else 0)
+
+    def _fit_changed(self) -> None:
+        """"2 changed" when the heading has room for it, else "2" (so a heading
+        with buttons, as Titles' Fill from the layers and Reset, never makes
+        the tab wider than it is)."""
+        chip = getattr(self, "_changed_chip", None)
+        holder = getattr(self, "_changed_box", None)
+        if chip is None or holder is None or getattr(self, "_changed_compact", False):
+            return
+        try:
+            count = int(getattr(self, "_changed", 0))
+            full, short = f"{count} changed", str(count)
+            fm = chip.fontMetrics()
+            pad = 16 + 2                           # (its padding and border)
+            others = self.head_row.minimumSize().width() - holder.minimumSizeHint().width()
+            room = self._room()
+            # (no room known yet, not laid out: the words, as they fit most often)
+            fits = room <= 60 or others + fm.horizontalAdvance(full) + pad <= room - 2
+            want = full if fits else short
+            if chip.text() != want:
+                chip.setText(want)
+                chip.setMinimumWidth(18)
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            pass
+
+    def resizeEvent(self, event):              # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        self._fit_changed()
+
+    def eventFilter(self, obj, event):         # noqa: N802 - Qt's name
+        try:
+            from PySide6.QtCore import QEvent
+            if event.type() == QEvent.Resize:
+                self._fit_changed()
+        except Exception:                      # noqa: BLE001
+            pass
+        return super().eventFilter(obj, event)
+
+    def _changed_click(self) -> None:
+        action = getattr(self, "_changed_action", None)
+        if callable(action):
+            action()
+
+    def _head_stretch(self, folded: bool) -> None:
+        """Who takes the heading row's room: the summary while folded; else the
+        "changed" holder (the chip right after the title), or the title."""
+        holder = getattr(self, "_changed_box", None)
+        try:
+            if self._summary is not None:
+                self.head_row.setStretchFactor(self._summary, 1 if folded else 0)
+            if holder is not None:
+                self.head_row.setStretchFactor(self.heading, 0)
+                self.head_row.setStretchFactor(holder, 0 if folded else 1)
+            else:
+                self.head_row.setStretchFactor(self.heading, 0 if folded else 1)
+        except Exception:                      # noqa: BLE001
+            pass
+
+    def changed_count(self) -> int:
+        return int(getattr(self, "_changed", 0))
+
     # -- folding ---------------------------------------------------------------
     def can_fold(self) -> bool:
         return self.heading is not None
@@ -648,11 +843,7 @@ class Card(QFrame):
             self._show_chevron(on)
         if self._summary is not None:
             self._summary.setVisible(on)
-            try:                                 # the summary takes the room, not the title
-                self.head_row.setStretchFactor(self.heading, 0 if on else 1)
-                self.head_row.setStretchFactor(self._summary, 1 if on else 0)
-            except Exception:                  # noqa: BLE001
-                pass
+            self._head_stretch(on)
         self.refresh_summary()
 
     def toggle_fold(self) -> None:

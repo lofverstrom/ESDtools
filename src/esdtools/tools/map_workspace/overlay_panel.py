@@ -31,7 +31,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog,
+    QAbstractItemView, QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog,
     QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSizePolicy, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -164,6 +164,8 @@ class OverlaysPanel(QWidget):
     sectionRequested = Signal(object)
     #: The legend's settings changed (Legend card): the figure is drawn again.
     legendChanged = Signal()
+    #: The Standard regions card changed (read them with regions_options()).
+    regionsChanged = Signal()
     #: Find extremes on a Section or Hovmöller: drag a box on the plot (on/off).
     plotBoxRequested = Signal(bool)
     #: ... or search the whole plot (the page answers with find_in_plot).
@@ -219,6 +221,7 @@ class OverlaysPanel(QWidget):
         # its default, after asking (as a layer's Reset layer).
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(8)                     # (as every tab's top row)
         head.addWidget(self.C.label("Overlays", self.T.LABEL_STRONG), 1)
         self.reset_btn = self.C.ghost_button(
             "Reset overlays", lambda _c=False: self.reset_all(),
@@ -254,6 +257,8 @@ class OverlaysPanel(QWidget):
         self.editor.body.addLayout(self.editor_box)
         self._build_cities()
         self._build_night()
+        self._build_regions()
+        self._build_inset()
         self.col.addStretch(1)
         from esdtools.ui import folding           # Settings › Plot page › Cards
         self.folds = folding.attach("overlays", self.col, head=self._head_row)
@@ -355,9 +360,235 @@ class OverlaysPanel(QWidget):
         self.mode_combo.currentIndexChanged.connect(
             lambda _i: self.mode_add_btn.setEnabled(bool(self.mode_combo.currentData())))
         mode_row.addWidget(self.mode_add_btn)
-        card.body.addWidget(C.label("Region of a mode of variability", T.LABEL_SMALL))
-        card.body.addLayout(mode_row)
+        # Regions: a mode of variability's box (Modes), or the CMIP standard
+        # regions (CMIP: the AR6 reference regions of CMIP6, the CMIP7 domains).
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        head.addWidget(C.label("Regions", T.LABEL_SMALL), 1)
+        self.region_kind_seg = C.Segmented(
+            [("Modes", "modes"), ("CMIP", "cmip")], "modes", height=28,
+            tips=["The box of a mode of variability (Niño 3.4, NAO, PDO, ...)",
+                  "The CMIP6 standard regions (the IPCC AR6 reference regions) and the "
+                  "CMIP7 output domains"])
+        self.region_kind_seg.setFixedWidth(150)
+        self.region_kind_seg.changed.connect(lambda _v: self._show_region_kind())
+        head.addWidget(self.region_kind_seg)
+        card.body.addLayout(head)
+        card.body.addLayout(self._build_region_look())     # (how the regions added look)
+        self.mode_box = QWidget()
+        self.mode_box.setLayout(mode_row)
+        mode_row.setContentsMargins(0, 0, 0, 0)
+        card.body.addWidget(self.mode_box)
+        self.cmip_box = self._build_cmip_regions()
+        card.body.addWidget(self.cmip_box)
+        self._show_region_kind()
         self.col.addWidget(card)
+
+    # -- Add to the map › Regions: how the regions added look ---------------------------
+    #: The outline new regions get (Modes or CMIP): color, width (pt), line style.
+    REGION_LOOK = {"edge": "#E4572E", "width": 1.5, "style": "-"}
+
+    def _build_region_look(self):
+        """Color, Width and Style for the regions added (labels above them);
+        each one added can still be changed below, as any overlay."""
+        from PySide6.QtWidgets import QGridLayout
+        C, T = self.C, self.T
+        self._region_look = dict(self.REGION_LOOK)
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(3)
+        self.region_color = C.ColorSwatch(28)
+        self.region_color.set_color(self._region_look["edge"])
+        self.region_color.setToolTip("The outline's color of the regions added")
+        self.region_color.clicked.connect(lambda _c=False: self._pick_region_color())
+        self.region_width = C.FloatField(self._region_look["width"], 0.1, 12.0, decimals=1,
+                                         suffix=" pt", width=76)
+        self.region_width.setToolTip("How thick the outline of the regions added is")
+        self.region_width.valueEdited.connect(
+            lambda v: self._region_look.update(width=float(v)))
+        self.region_style = C.combo([(name, code) for name, code in ov.PATTERNS], "-")
+        self.region_style.setFixedHeight(28)
+        self.region_style.setToolTip("Solid, dashed, dotted or dash-dot outlines")
+        self.region_style.currentIndexChanged.connect(
+            lambda _i: self._region_look.update(style=self.region_style.currentData() or "-"))
+        for c, (name, w) in enumerate((("Color", self.region_color),
+                                       ("Width", self.region_width),
+                                       ("Style", self.region_style))):
+            grid.addWidget(C.label(name, T.LABEL_SMALL), 0, c)
+            grid.addWidget(w, 1, c)
+        grid.setColumnStretch(3, 1)
+        return grid
+
+    def _pick_region_color(self) -> None:
+        from esdtools.ui import studio as studio_ui
+        color = studio_ui.pick_color(self._region_look.get("edge") or "#E4572E",
+                                     "Regions", self, allow_none=False)
+        if color and color.startswith("#"):
+            self._region_look["edge"] = color
+            self.region_color.set_color(color)
+
+    def _region_styled(self, item):
+        """A region added, in the chosen color, width and style (an outline)."""
+        look = getattr(self, "_region_look", None) or self.REGION_LOOK
+        item.update(edge=look["edge"], width=float(look["width"]), style=look["style"])
+        return ov.normalize(item, 1) or item
+
+    # -- Add to the map › Regions › CMIP (core/ref_regions.py) -------------------------
+    CMIP_WHICH = [("All AR6 regions", "ar6"), ("AR6 land regions", "land"),
+                  ("AR6 ocean regions", "ocean"), ("CMIP7 domains", "cmip7")]
+
+    def _build_cmip_regions(self) -> QWidget:
+        """Which regions (all AR6, land, ocean, CMIP7), a continent or an
+        ocean, then one of them (or all of them) to add; or typed in."""
+        from PySide6.QtWidgets import QGridLayout
+        from esdtools.core import ref_regions as RR
+        from esdtools.ui.region_picker import RegionPicker
+        C, T = self.C, self.T
+        box = QWidget()
+        col = QVBoxLayout(box)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(6)
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(3)
+        self.cmip_which = C.combo(self.CMIP_WHICH, "ar6")
+        self.cmip_which.setFixedHeight(30)
+        self.cmip_which.setToolTip("The IPCC AR6 reference regions (Iturbide et al. 2020), "
+                                   "the CMIP6 standard regions: all, land or ocean; or the "
+                                   "CMIP7 output domains (global, the hemispheres, ...)")
+        self.cmip_group = C.combo([("Any", "")] + [(name, name) for name, _r in RR.groups()],
+                                  "")
+        self.cmip_group.setFixedHeight(30)
+        self.cmip_group.setToolTip("Only the regions of a continent or an ocean")
+        for c, (name, w) in enumerate((("Which", self.cmip_which),
+                                       ("Continent or ocean", self.cmip_group))):
+            grid.addWidget(C.label(name, T.LABEL_SMALL), 0, c)
+            grid.addWidget(w, 1, c)
+            grid.setColumnStretch(c, 1)
+        col.addLayout(grid)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.cmip_combo = C.combo([("", "")])
+        self.cmip_combo.setFixedHeight(30)
+        self.cmip_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cmip_combo.setMinimumContentsLength(8)
+        self.cmip_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        row.addWidget(self.cmip_combo, 1)
+        self.cmip_add_btn = self._small(
+            "Add", lambda: self._add_ref_regions(self._cmip_choice()),
+            "Add the region (or all of them) as outlined polygons, named after them; "
+            "their corners can be changed below", height=30)
+        row.addWidget(self.cmip_add_btn)
+        col.addLayout(row)
+        col.addWidget(C.label("Or type them", T.LABEL_SMALL))
+        type_row = QHBoxLayout()
+        type_row.setSpacing(8)
+        self.cmip_picker = RegionPicker(placeholder="MED, Northern Europe, Africa")
+        type_row.addWidget(self.cmip_picker, 1)
+        self.cmip_typed_btn = self._small(
+            "Add these", lambda: self._add_ref_regions(self.cmip_picker.keys()),
+            "Add the regions typed (or chosen) at the left as outlined polygons", height=30)
+        type_row.addWidget(self.cmip_typed_btn, 0, Qt.AlignTop)
+        col.addLayout(type_row)
+        self.cmip_picker.changed.connect(
+            lambda keys: self.cmip_typed_btn.setEnabled(bool(keys)))
+        self.cmip_typed_btn.setEnabled(False)
+        self.cmip_which.currentIndexChanged.connect(lambda _i: self._fill_cmip_combo())
+        self.cmip_group.currentIndexChanged.connect(lambda _i: self._fill_cmip_combo())
+        self._fill_cmip_combo()
+        return box
+
+    def _cmip_regions_listed(self) -> list:
+        """The regions Which and Continent or ocean leave."""
+        from esdtools.core import ref_regions as RR
+        which = self.cmip_which.currentData() or "ar6"
+        if which == "cmip7":
+            return list(RR.cmip7())
+        regions = [RR.find(k) for k, _w in RR.picks(which)]
+        group = self.cmip_group.currentData() or ""
+        if group:
+            keep = {r.key for r in RR.group(group)}
+            regions = [r for r in regions if r.key in keep]
+        return regions
+
+    def _fill_cmip_combo(self) -> None:
+        """The regions listed, by name; first, when more than one, all of them."""
+        which = self.cmip_which.currentData() or "ar6"
+        self.cmip_group.setEnabled(which != "cmip7")     # (the domains have no continent)
+        regions = self._cmip_regions_listed()
+        group = self.cmip_group.currentData() or ""
+        combo = self.cmip_combo
+        blocked = combo.blockSignals(True)
+        combo.clear()
+        if len(regions) > 1:
+            where = f" of {group}" if group and which != "cmip7" else ""
+            combo.addItem(f"All {len(regions)}{where}", "*")
+        for r in regions:
+            combo.addItem(f"{r.acronym}  ·  {r.name}", r.key)
+        combo.blockSignals(blocked)
+        self.cmip_add_btn.setEnabled(bool(regions))
+        if not regions:
+            combo.addItem("None (no such region here)", "")
+
+    def _cmip_choice(self) -> list:
+        key = self.cmip_combo.currentData() or ""
+        if key == "*":
+            return [r.key for r in self._cmip_regions_listed()]
+        return [key] if key else []
+
+    def _show_region_kind(self) -> None:
+        cmip = self.region_kind_seg.value() == "cmip"
+        self.mode_box.setVisible(not cmip)
+        self.cmip_box.setVisible(cmip)
+
+    def _add_ref_regions(self, keys) -> list:
+        """Standard regions as polygons (outlines: the data shows through),
+        each named after its region; one cut at the date line joined again.
+        The items added (up to the most overlays allowed)."""
+        from esdtools.core import ref_regions as RR
+        added = []
+        for key in keys or ():
+            r = RR.find(key)
+            if r is None:
+                continue
+            if r.set == "cmip7" and r.acronym in RR.BANDS:
+                # A band of latitude: its edges (the equator, 30°S) as lines all
+                # round (Global: none, the whole map).
+                lat0, lat1 = float(r.parts[0][:, 1].min()), float(r.parts[0][:, 1].max())
+                for lat in (lat0, lat1):
+                    if abs(lat) >= 89.999 or len(self._items) + len(added) >= ov.MAX_ITEMS:
+                        continue
+                    item = ov.new_item("line", [(-180.0, lat), (0.0, lat), (180.0, lat)], (),
+                                       self._items + added, great_circle=False)
+                    if item is not None:
+                        item["name"] = r.words[:40]
+                        added.append(self._region_styled(item))
+                if r.acronym == "glb":
+                    self.message.emit("Global is the whole map: it has no edge to draw.")
+                continue
+            for part in RR.joined_parts(r):
+                if len(self._items) + len(added) >= ov.MAX_ITEMS:
+                    break
+                item = ov.new_item("polygon", [tuple(map(float, p)) for p in part], (),
+                                   self._items + added, great_circle=False)
+                if item is None:
+                    continue
+                item["name"] = r.words[:40]
+                item["fill_alpha"] = 0.0
+                added.append(self._region_styled(item))
+        if not added:
+            return []
+        if len(self._items) + len(added) >= ov.MAX_ITEMS:
+            self.message.emit(f"At most {ov.MAX_ITEMS} overlays.")
+        self._items.extend(added)
+        self._sel = len(self._items) - 1
+        self._refresh_list()
+        self._rebuild_editor()
+        self.selectionChanged.emit()
+        self.changed.emit()
+        return added
 
     def _add_mode_box(self, key: str = ""):
         """The box of a mode of variability, as a rectangle named after it."""
@@ -371,6 +602,7 @@ class OverlaysPanel(QWidget):
             return None
         item["name"] = mode.name
         item["fill_alpha"] = 0.0                  # an outline: the data shows through
+        item = self._region_styled(item)
         self._append(item)
         return item
 
@@ -988,6 +1220,8 @@ class OverlaysPanel(QWidget):
         self._on_great_default(False)
         self.set_legend(dict(lg.DEFAULTS))
         self.legendChanged.emit()
+        self.set_regions(None)
+        self.regionsChanged.emit()
         d = cg.DEFAULT_CONTENT
         self.contentChanged.emit("content", {
             "capitals": False, "cities": False, "named_cities": False, "daynight": False,
@@ -1137,6 +1371,10 @@ class OverlaysPanel(QWidget):
 
     def grid_tool_on(self) -> bool:
         return bool(getattr(self, "_grid_tool", False))
+
+    def all_items(self) -> List[Dict[str, Any]]:
+        """Every item on the map (the gridline labels among them, marked "grid")."""
+        return list(self._items)
 
     def grid_items(self) -> Dict[int, Dict[str, Any]]:
         """The gridline labels, by their index among the items."""
@@ -2059,6 +2297,449 @@ class OverlaysPanel(QWidget):
     # ======================================================================
     # LEGEND (render/legend.py): its entries are the layers' Legend labels
     # ======================================================================
+    # ======================================================================
+    # STANDARD REGIONS (core/ref_regions.py; render/region_outlines.py)
+    # ======================================================================
+    REGION_SHOWS = [("None", "none"), ("AR6 reference regions (all 58)", "all"),
+                    ("AR6 land regions", "land"), ("AR6 ocean regions", "ocean"),
+                    ("CMIP7 domains", "cmip7"), ("Chosen regions", "list")]
+
+    def _build_regions(self):
+        """The standard regions on the map: the IPCC AR6 reference regions
+        (CMIP6) or the CMIP7 domains, their outlines and acronyms."""
+        from PySide6.QtWidgets import QGridLayout
+        from esdtools.render.defaults import DEFAULT_OPTIONS
+        from esdtools.ui.region_picker import RegionPicker
+        from esdtools.ui.widgets import Switch
+        C, T = self.C, self.T
+        self._regions: Dict[str, Any] = dict(DEFAULT_OPTIONS["regions"])
+        card = self.regions_card = C.Card()
+        reset = C.ghost_button("Reset", lambda _c=False: self.reset_regions(),
+                               "No standard regions, and their look back to the default "
+                               "(you are asked first)", height=26, pad_x=10)
+        reset.setStyleSheet(T.ghost_qss(font_size=T.BUTTON_FS, pad_x=10))
+        C.danger_style(reset)
+        C.fit_text(reset, 10)
+        self.regions_reset_btn = reset
+        self._heading(card, "STANDARD REGIONS", reset)
+        card.body.addWidget(C.label("Show", T.LABEL))
+        self.regions_show = C.combo(self.REGION_SHOWS, "none")
+        self.regions_show.setFixedHeight(30)
+        self.regions_show.setToolTip(
+            "The IPCC AR6 WGI reference regions (Iturbide et al. 2020), the CMIP6 "
+            "standard regions; or the CMIP7 output domains (global, the hemispheres, "
+            "south of 30°S, Antarctica, Greenland)")
+        self.regions_show.currentIndexChanged.connect(
+            lambda _i: self._set_regions("show", self.regions_show.currentData() or "none"))
+        card.body.addWidget(self.regions_show)
+        self.regions_pick_label = C.label("Regions", T.LABEL)
+        card.body.addWidget(self.regions_pick_label)
+        self.regions_picker = RegionPicker()
+        self.regions_picker.changed.connect(lambda keys: self._set_regions("codes", keys))
+        card.body.addWidget(self.regions_picker)
+        look = QGridLayout()
+        look.setHorizontalSpacing(8)
+        look.setVerticalSpacing(3)
+        self.regions_color = C.ColorSwatch(28)
+        self.regions_color.setToolTip("The outlines' and acronyms' color")
+        self.regions_color.clicked.connect(lambda _c=False: self._pick_regions_color())
+        self.regions_width = C.FloatField(1.0, 0.1, 8.0, decimals=1, suffix=" pt", width=76)
+        self.regions_width.setToolTip("How thick the outlines are")
+        self.regions_width.valueEdited.connect(lambda v: self._set_regions("width", float(v)))
+        self.regions_labels = Switch(True)
+        self.regions_labels.setToolTip("Each region's acronym at its middle (MED, NES …)")
+        self.regions_labels.toggled.connect(lambda on: self._set_regions("labels", bool(on)))
+        self.regions_size = C.FloatField(8.0, 4.0, 30.0, decimals=1, suffix=" pt", width=76)
+        self.regions_size.setToolTip("The acronyms' size")
+        self.regions_size.valueEdited.connect(
+            lambda v: self._set_regions("label_size", float(v)))
+        for c, (name, w) in enumerate((("Color", self.regions_color),
+                                       ("Width", self.regions_width),
+                                       ("Labels", self.regions_labels),
+                                       ("Size", self.regions_size))):
+            look.addWidget(C.label(name, T.LABEL_SMALL), 0, c)
+            look.addWidget(w, 1, c)
+        look.setColumnStretch(4, 1)
+        self.regions_look = QWidget()
+        self.regions_look.setLayout(look)
+        card.body.addWidget(self.regions_look)
+        self.regions_note = C.label(
+            "AR6: Iturbide et al. (2020), doi:10.5194/essd-12-2959-2020 (CC BY 4.0). Land "
+            "regions reach into the sea; for land only, add a land mask (Pre-process › "
+            "Mask). CMIP7's Antarctica and Greenland are drawn as AR6's (EAN + WAN; GIC, "
+            "with Iceland).", T.LABEL_SMALL, wrap=True)
+        card.body.addWidget(self.regions_note)
+        self.col.addWidget(card)
+        self._show_regions()
+
+    def regions_options(self) -> Dict[str, Any]:
+        out = dict(self._regions)
+        out["codes"] = list(out.get("codes") or [])
+        return out
+
+    def set_regions(self, values: Optional[Dict[str, Any]]) -> None:
+        """Show saved settings (a plot file, Undo) without a signal."""
+        from esdtools.render.defaults import DEFAULT_OPTIONS
+        self._regions = dict(DEFAULT_OPTIONS["regions"])
+        for k, v in (values or {}).items():
+            if k in self._regions:
+                self._regions[k] = v
+        self._show_regions()
+
+    def _set_regions(self, key: str, value: Any) -> None:
+        if self._regions.get(key) == value:
+            return
+        self._regions[key] = value
+        if key == "codes" and value and self._regions.get("show") != "list":
+            self._regions["show"] = "list"      # (regions picked: show them)
+        self._show_regions()
+        self.regionsChanged.emit()
+
+    def _pick_regions_color(self) -> None:
+        from esdtools.ui import studio as studio_ui
+        color = studio_ui.pick_color(self._regions.get("color") or "#B0306A",
+                                     "Standard regions", self, allow_none=False)
+        if color and color.startswith("#"):
+            self._set_regions("color", color)
+
+    def _show_regions(self) -> None:
+        r = self._regions
+        show = r.get("show") or "none"
+        blocked = self.regions_show.blockSignals(True)
+        self.regions_show.setCurrentIndex(max(0, self.regions_show.findData(show)))
+        self.regions_show.blockSignals(blocked)
+        self.regions_picker.set_keys(r.get("codes") or [])
+        for w in (self.regions_pick_label, self.regions_picker):
+            w.setVisible(show == "list")
+        self.regions_look.setEnabled(show != "none")
+        self.regions_color.set_color(r.get("color") or "#B0306A")
+        self.regions_width.set_value(float(r.get("width") or 1.0))
+        blocked = self.regions_labels.blockSignals(True)
+        self.regions_labels.setChecked(bool(r.get("labels", True)))
+        self.regions_labels.blockSignals(blocked)
+        self.regions_size.set_value(float(r.get("label_size") or 8.0))
+        self.regions_size.setEnabled(bool(r.get("labels", True)))
+
+    # ======================================================================
+    # MAP INSET (render/insets.py)
+    # ======================================================================
+    INSET_KINDS = [("None", "none"), ("Locator globe", "locator"), ("Zoomed region", "zoom")]
+    INSET_SWATCH_W = 104                       # (a color chip: "Transparent" fits)
+    INSET_FIELD_W = 66                         # (a number: "100 %", "0.5 pt" fit)
+    INSET_GAP = 14                             # (between the groups on a row)
+    INSET_CORNERS = [("Lower left", "lower left"), ("Lower right", "lower right"),
+                     ("Upper left", "upper left"), ("Upper right", "upper right")]
+
+    def _build_inset(self):
+        """A small map in a corner: a locator globe (the view outlined on it) or
+        a zoomed region (drawn larger, with the layers; its box on the map)."""
+        from esdtools.render.defaults import DEFAULT_OPTIONS
+        C, T = self.C, self.T
+        self._inset: Dict[str, Any] = copy.deepcopy(DEFAULT_OPTIONS["inset"])
+        card = self.inset_card = C.Card()
+        reset = C.ghost_button("Reset", lambda _c=False: self.reset_inset(),
+                               "No inset, and its settings back to the default", height=26,
+                               pad_x=10)
+        reset.setStyleSheet(T.ghost_qss(font_size=T.BUTTON_FS, pad_x=10))
+        C.danger_style(reset)
+        C.fit_text(reset, 10)
+        self.inset_reset_btn = reset
+        self._heading(card, "MAP INSET", reset)
+        self.inset_kind = C.Segmented(self.INSET_KINDS, "none", height=28,
+                                      tips=["No inset",
+                                            "The whole globe in a corner, centred where the "
+                                            "map looks, with the map's view outlined on it",
+                                            "A region drawn larger in a corner, with the "
+                                            "layers; its box outlined on the map"])
+        self.inset_kind.changed.connect(lambda v: self._set_inset("kind", str(v)))
+        card.body.addWidget(self.inset_kind)
+        self.inset_corner = C.combo(self.INSET_CORNERS, "lower left")
+        self.inset_corner.setFixedHeight(28)
+        self.inset_corner.currentIndexChanged.connect(
+            lambda _i: self._set_inset("corner", self.inset_corner.currentData()))
+        self.inset_size = C.FloatField(30.0, 15.0, 50.0, decimals=0, suffix=" %", width=76)
+        self.inset_size.setToolTip("Its side, as a share of the map's shorter side")
+        self.inset_size.valueEdited.connect(lambda v: self._set_inset("size", float(v) / 100.0))
+        self.inset_color = C.ColorSwatch(28)
+        self.inset_color.setToolTip("The color of the inset's frame, and of the outline "
+                                    "(the view on the globe, the region on the map)")
+        self.inset_color.clicked.connect(lambda _c=False: self._pick_inset_color())
+        self.inset_width = C.FloatField(1.5, 0.2, 6.0, decimals=1, suffix=" pt", width=76)
+        self.inset_width.setToolTip("How thick the frame and the outline are")
+        self.inset_width.valueEdited.connect(lambda v: self._set_inset("width", float(v)))
+        # Fine tuning: moved from its corner (X right, Y up), a share of the
+        # map's width and height.
+        self.inset_dx = C.FloatField(0.0, -90.0, 90.0, decimals=1, suffix=" %", width=76)
+        self.inset_dx.setToolTip("Move it right (or left, below 0) from its corner, as a "
+                                 "share of the map's width")
+        self.inset_dx.valueEdited.connect(lambda v: self._set_inset("dx", float(v) / 100.0))
+        self.inset_dy = C.FloatField(0.0, -90.0, 90.0, decimals=1, suffix=" %", width=76)
+        self.inset_dy.setToolTip("Move it up (or down, below 0) from its corner, as a "
+                                 "share of the map's height")
+        self.inset_dy.valueEdited.connect(lambda v: self._set_inset("dy", float(v) / 100.0))
+        # Its own map: land and ocean, coastlines, gridlines and their labels.
+        # A color can be Transparent (not drawn) or the map style's own (the
+        # picker's Reset to default).
+        self.inset_swatches: Dict[str, Any] = {}
+        self.inset_fields: Dict[str, Any] = {}
+
+        def swatch(key, tip):
+            w = C.ColorSwatch(28)
+            w.setFixedWidth(self.INSET_SWATCH_W)   # ("Transparent" fits)
+            w.setToolTip(tip)
+            w.clicked.connect(lambda _c=False, _k=key: self._pick_inset_look(_k))
+            self.inset_swatches[key] = w
+            return w
+
+        def field(key, lo, hi, tip, scale=1.0, decimals=1, suffix=" pt"):
+            w = C.FloatField(lo, lo, hi, decimals=decimals, suffix=suffix,
+                             width=self.INSET_FIELD_W)
+            w.setToolTip(tip)
+            w.valueEdited.connect(lambda v, _k=key, _s=scale: self._set_inset(_k, float(v) / _s))
+            self.inset_fields[key] = (w, scale)
+            return w
+
+        def group(name, *widgets):
+            """A label over its controls, the controls side by side and close
+            (a color and its width read as one setting)."""
+            box = QWidget()
+            v = QVBoxLayout(box)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(3)
+            v.addWidget(C.label(name, T.LABEL_SMALL))
+            h = QHBoxLayout()
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(4)
+            for w in widgets:
+                h.addWidget(w)
+            v.addLayout(h)
+            return box
+
+        def row(*groups):
+            """Groups left to right, the same gap between each (not columns)."""
+            h = QHBoxLayout()
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(self.INSET_GAP)
+            for g in groups:
+                h.addWidget(g, 0, Qt.AlignLeft | Qt.AlignBottom)
+            h.addStretch(1)
+            return h
+
+        # The corner list only as wide as its longest name and its arrow (the
+        # style's font size, 10 px padding, 30 px arrow, its border).
+        from PySide6.QtGui import QFont, QFontMetrics
+        font = QFont(self.inset_corner.font())
+        from esdtools.ui import theme as app_theme
+        font.setPixelSize(int(app_theme.FS))
+        fm = QFontMetrics(font)
+        longest = max(fm.horizontalAdvance(text) for text, _v in self.INSET_CORNERS)
+        self.inset_corner.setFixedWidth(longest + 10 + 30 + 6)
+        self.inset_color.setFixedWidth(self.INSET_SWATCH_W)
+        for f in (self.inset_dx, self.inset_dy, self.inset_size, self.inset_width):
+            f.setFixedWidth(self.INSET_FIELD_W)
+        self.inset_width.setToolTip("How thick the frame and the outline are")
+        look = QVBoxLayout()
+        look.setContentsMargins(0, 0, 0, 0)
+        look.setSpacing(8)
+        look.addLayout(row(group("Corner", self.inset_corner),
+                           group("X (right)", self.inset_dx),
+                           group("Y (up)", self.inset_dy),
+                           group("Size", self.inset_size)))
+        look.addLayout(row(
+            group("Frame", self.inset_color, self.inset_width),
+            group("Shade", swatch("shade", "Fill the map's view on the globe, or the "
+                                           "region's box on the map (Transparent: no fill)"),
+                  field("shade_alpha", 5.0, 100.0, "How strong the shade is (its opacity)",
+                        100.0, 0, " %"))))
+        heading = C.label("The inset's map", T.LABEL)
+        heading.setContentsMargins(0, 6, 0, 0)
+        look.addWidget(heading)
+        look.addLayout(row(group("Land", swatch("land", "The land's color (Transparent: "
+                                                        "none)")),
+                           group("Ocean", swatch("ocean", "The ocean's color (Transparent: "
+                                                          "none)"))))
+        look.addLayout(row(
+            group("Coastlines", swatch("coast_color", "The coastlines' color (Transparent: "
+                                                      "no coastlines)"),
+                  field("coast_width", 0.1, 5.0, "How thick the coastlines are")),
+            group("Gridlines", swatch("grid_color", "Lines of longitude and latitude "
+                                                    "(Transparent: none)"),
+                  field("grid_width", 0.1, 3.0, "How thick the gridlines are"))))
+        look.addLayout(row(
+            group("Grid labels", swatch("label_color", "Longitudes and latitudes at the "
+                                                       "inset's left and bottom (Transparent: "
+                                                       "none)"),
+                  field("label_size", 4.0, 16.0, "The labels' size"))))
+        self.inset_look = QWidget()
+        self.inset_look.setLayout(look)
+        card.body.addWidget(self.inset_look)
+        # The zoomed region: its box (west, east, south, north), or a standard
+        # region's or a mode's.
+        self.inset_zoom_box = QWidget()
+        zl = QVBoxLayout(self.inset_zoom_box)
+        zl.setSpacing(8)
+        zl.setContentsMargins(0, 0, 0, 6)          # (a little room before Corner)
+        zl.addWidget(C.label("The region (east from its west edge)", T.LABEL))
+        self.inset_edges = []
+        edges = []
+        for name, lo, hi, tip in (
+                ("West", -360.0, 360.0, "The region's west edge (the box runs east from it)"),
+                ("East", -360.0, 360.0, "The region's east edge"),
+                ("South", -90.0, 90.0, "The region's south edge"),
+                ("North", -90.0, 90.0, "The region's north edge")):
+            f = C.FloatField(0.0, lo, hi, decimals=1, suffix="°", width=74)
+            f.setToolTip(tip)
+            f.valueEdited.connect(lambda _v: self._inset_box_typed())
+            self.inset_edges.append(f)
+            edges.append(group(name, f))
+        zl.addLayout(row(*edges))
+        from esdtools.core import ref_regions as RR
+        from esdtools.core.modes import MODES
+        choices = [("Pick one…", "")] + [(f"{m.name} (a mode's box)", f"mode:{m.key}")
+                                         for m in MODES] + \
+            [(f"{r.acronym}  ·  {r.name}", r.key) for r in RR.ar6()]
+        self.inset_region = C.combo(choices, "")
+        self.inset_region.setFixedHeight(28)
+        self.inset_region.setFixedWidth(260)       # (not the card's whole width)
+        self.inset_region.setToolTip("A mode of variability's box (Niño 3.4, NAO ...) or an "
+                                     "AR6 region's (the box that holds it)")
+        self.inset_region.activated.connect(lambda _i: self._inset_from_region())
+        zl.addLayout(row(group("Or a region's box", self.inset_region)))
+        # Under None / Locator globe / Zoomed region: which region first, then
+        # where the inset goes and how it looks.
+        card.body.insertWidget(card.body.indexOf(self.inset_look), self.inset_zoom_box)
+        self.inset_note = C.label("", T.LABEL_SMALL, wrap=True)
+        card.body.addWidget(self.inset_note)
+        self.col.addWidget(card)
+        self._show_inset()
+
+    def inset_options(self) -> Dict[str, Any]:
+        return copy.deepcopy(self._inset)
+
+    def set_inset(self, values: Optional[Dict[str, Any]]) -> None:
+        """Show saved settings (a plot file, Undo) without a signal."""
+        from esdtools.render.defaults import DEFAULT_OPTIONS
+        self._inset = copy.deepcopy(DEFAULT_OPTIONS["inset"])
+        for k, v in (values or {}).items():
+            if k in self._inset:
+                self._inset[k] = copy.deepcopy(v)
+        self._show_inset()
+
+    def _set_inset(self, key: str, value: Any) -> None:
+        if self._inset.get(key) == value:
+            return
+        self._inset[key] = value
+        self._show_inset()
+        self.regionsChanged.emit()             # (the figure's options: drawn again)
+
+    def _inset_box_typed(self) -> None:
+        self._set_inset("box", [float(f.value()) for f in self.inset_edges])
+
+    def _inset_from_region(self) -> None:
+        key = self.inset_region.currentData() or ""
+        box = None
+        if key.startswith("mode:"):
+            from esdtools.core.modes import MODES_BY_KEY
+            mode = MODES_BY_KEY.get(key[5:])
+            box = list(mode.box) if mode is not None else None
+        elif key:
+            from esdtools.core import ref_regions as RR
+            r = RR.find(key)
+            if r is not None:
+                lon0, lon1, lat0, lat1 = r.box
+                pad = 2.0                      # (a little round it)
+                box = [lon0 - pad, lon1 + pad, max(-90.0, lat0 - pad), min(90.0, lat1 + pad)]
+        self.inset_region.setCurrentIndex(0)
+        if box is not None:
+            self._set_inset("box", [float(v) for v in box])
+
+    def _pick_inset_color(self) -> None:
+        from esdtools.ui import studio as studio_ui
+        color = studio_ui.pick_color(self._inset.get("color") or "#D7263D", "Inset frame", self,
+                                     allow_auto=True, allow_none=False)
+        if color == "auto":
+            from esdtools.render.defaults import DEFAULT_OPTIONS
+            self._set_inset("color", DEFAULT_OPTIONS["inset"]["color"])
+        elif color and color.startswith("#"):
+            self._set_inset("color", color)
+
+    def _inset_look_color(self, key: str) -> str:
+        """What an inset color shows: its own, "none", or the map style's."""
+        from esdtools.render import insets
+        return insets.look_color(self._inset, key, getattr(self, "_content", None))
+
+    def _pick_inset_look(self, key: str) -> None:
+        """A look color: any, Transparent, or Reset to default (the map
+        style's own; for the shade, gridlines and labels: none)."""
+        from esdtools.render.defaults import DEFAULT_OPTIONS
+        from esdtools.ui import studio as studio_ui
+        names = {"coast_color": "Inset coastlines", "land": "Inset land",
+                 "ocean": "Inset ocean", "shade": "Inset shade",
+                 "grid_color": "Inset gridlines", "label_color": "Inset grid labels"}
+        now = self._inset.get(key) if key == "shade" else self._inset_look_color(key)
+        color = studio_ui.pick_color(now or "none", names.get(key, "Map inset"), self,
+                                     allow_auto=True, allow_none=True)
+        if not color:
+            return                             # (cancelled)
+        if color == "auto":
+            self._set_inset(key, copy.deepcopy(DEFAULT_OPTIONS["inset"][key]))
+        elif color == "none":
+            self._set_inset(key, None if key == "shade" else "none")
+        elif color.startswith("#"):
+            self._set_inset(key, color)
+
+    def _show_inset(self) -> None:
+        o = self._inset
+        kind = o.get("kind") or "none"
+        self.inset_kind.set_value(kind)
+        blocked = self.inset_corner.blockSignals(True)
+        self.inset_corner.setCurrentIndex(max(0, self.inset_corner.findData(o.get("corner"))))
+        self.inset_corner.blockSignals(blocked)
+        self.inset_size.set_value(round(100.0 * float(o.get("size") or 0.3)))
+        self.inset_color.set_color(o.get("color") or "#D7263D")
+        self.inset_width.set_value(float(o.get("width") or 1.5))
+        for f, key in ((self.inset_dx, "dx"), (self.inset_dy, "dy")):
+            if not f.hasFocus():
+                f.set_value(round(100.0 * float(o.get(key) or 0.0), 1))
+        for f, v in zip(self.inset_edges, list(o.get("box") or [0, 0, 0, 0])[:4], strict=False):
+            if not f.hasFocus():
+                f.set_value(float(v))
+        for key, w in self.inset_swatches.items():
+            v = o.get(key) if key == "shade" else self._inset_look_color(key)
+            w.set_color(v if isinstance(v, str) and v.startswith("#") else "none")
+        for key, (w, scale) in self.inset_fields.items():
+            if not w.hasFocus() and o.get(key) is not None:
+                w.set_value(round(float(o[key]) * scale, 2))
+        # A width or size only matters when its color is drawn.
+        for color, key in (("coast_color", "coast_width"), ("grid_color", "grid_width"),
+                           ("label_color", "label_size"), ("shade", "shade_alpha")):
+            on = bool(o.get("shade")) if color == "shade" else \
+                self._inset_look_color(color) != "none"
+            self.inset_fields[key][0].setEnabled(on)
+        self.inset_look.setVisible(kind != "none")
+        self.inset_zoom_box.setVisible(kind == "zoom")
+        note = {"locator": "The globe turns to where the map looks; the map's view is "
+                           "outlined on it.",
+                "zoom": "The layers drawn again over the region, its box outlined on the "
+                        "map in the same color."}.get(kind, "")
+        self.inset_note.setText(note)
+        self.inset_note.setVisible(bool(note))
+
+    def reset_inset(self) -> None:
+        self.set_inset(None)
+        self.regionsChanged.emit()
+
+    def reset_regions(self, ask: bool = True) -> bool:
+        if ask:
+            from esdtools.ui.widgets import confirm
+            if not confirm(self, "Reset the standard regions",
+                           "Take the standard regions off the map and put their look back "
+                           "to the default?", yes="Reset"):
+                return False
+        self.set_regions(None)
+        self.regionsChanged.emit()
+        return True
+
     def _build_legend(self):
         from esdtools.render import legend as lg
         from esdtools.tools.map_workspace.legend_settings import LegendSettings
@@ -2297,8 +2978,11 @@ class OverlaysPanel(QWidget):
         self.col.addWidget(card)
 
     def sync_content(self, content: Dict[str, Any]):
-        """Show the map's cities and day & night settings; emits nothing."""
+        """Show the map's cities and day & night settings (and the inset's
+        colors in the map's style); emits nothing."""
         self._content = copy.deepcopy(content)
+        if hasattr(self, "inset_swatches"):
+            self._show_inset()
         cg = self.cg
         for key, chip in self.city_chips.items():
             chip.set_checked_silent(bool(content.get(key)))

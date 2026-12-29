@@ -6,8 +6,10 @@ another dataset's grid (no Qt).
 
 Backends, each with the methods it does well:
 
-    numpy   (built in, nothing to install)
-        bilinear       a regular source grid (1-D latitude and longitude)
+    numpy   (built in, with scipy: nothing more to install)
+        bilinear       a regular source grid (1-D latitude and longitude):
+                       scipy's RegularGridInterpolator, the missing values'
+                       weights left out (the same as scipy's bilinear here)
         conservative   regular source and target: the exact area overlap of
                        latitude–longitude cells on the sphere (separable: the
                        longitude overlap times the overlap in sin(latitude))
@@ -28,7 +30,8 @@ Backends, each with the methods it does well:
                        destination to source"
     scipy
         bilinear       any source grid: RegularGridInterpolator on a regular
-                       one, linear triangulation (griddata) on the others
+                       one (as numpy's), linear triangulation (griddata) on
+                       the others
         cubic          a regular source grid
         nearest        any source grid (a k-d tree on the unit sphere)
     xesmf   (ESMF; conda install -c conda-forge xesmf)
@@ -174,85 +177,78 @@ def _sorted_regular(lat, lon, values):
 
 
 # ---------------------------------------------------------------------------
-# numpy: bilinear, conservative, nearest
+# Bilinear (scipy), conservative and patch (numpy), nearest (scipy's k-d tree)
 # ---------------------------------------------------------------------------
-def _axis_weights(src: np.ndarray, dst: np.ndarray, periodic: bool, extrapolate: bool):
-    """For each target coordinate: (i0, i1, f) with value = (1−f)·x[i0] + f·x[i1]
-    along one axis, and an `inside` mask."""
-    n = src.size
-    if periodic:
-        x = src[0] + (dst - src[0]) % 360.0
-        ext = np.r_[src, src[0] + 360.0]
-        i = np.clip(np.searchsorted(ext, x, side="right") - 1, 0, n - 1)
-        span = ext[i + 1] - ext[i]
-        f = (x - ext[i]) / np.where(span == 0, 1, span)
-        return i, (i + 1) % n, f, np.ones(dst.size, bool)
-    x = dst
-    if src.size > 1 and np.ptp(src) < 360 and np.all(np.diff(src) >= 0) and \
-            float(src[-1]) - float(src[0]) < 360 and np.median(np.diff(src)) > 0 \
-            and src.dtype.kind == "f" and np.nanmax(np.abs(src)) > 90.5:
-        # A regional longitude axis: the targets on its own turn.
-        x = src[0] + (dst - src[0]) % 360.0
-        x = np.where(x > src[-1] + (360 - (src[-1] - src[0])) / 2, x - 360.0, x)
-    inside = (x >= src[0]) & (x <= src[-1])
-    xc = np.clip(x, src[0], src[-1])
-    i = np.clip(np.searchsorted(src, xc, side="right") - 1, 0, max(n - 2, 0))
-    j = np.minimum(i + 1, n - 1)
-    span = src[j] - src[i]
-    f = np.where(span == 0, 0.0, (xc - src[i]) / np.where(span == 0, 1, span))
-    if extrapolate:
-        inside = np.ones(dst.size, bool)
-    return i, j, f, inside
+def _on_source_turn(lon: np.ndarray, x: np.ndarray, periodic: bool) -> np.ndarray:
+    """Target longitudes `x` on the source's own turn: from its first
+    longitude for a global grid; for a regional one, either side of it,
+    whichever is nearer (so a region across the date line is met)."""
+    x = lon[0] + (np.asarray(x, dtype=float) - lon[0]) % 360.0
+    if not periodic and lon.size > 1:
+        x = np.where(x > lon[-1] + (360 - (lon[-1] - lon[0])) / 2, x - 360.0, x)
+    return x
 
 
-def bilinear_numpy(values: np.ndarray, lat, lon, target: Grid, extrapolate: bool = False,
-                   progress=QUIET) -> np.ndarray:
-    """`values` (steps × lat × lon, a regular source) at the target's points
-    (a regular target: steps × lat × lon; else steps × its shape)."""
+def bilinear(values: np.ndarray, lat, lon, target: Grid, extrapolate: bool = False,
+             progress=QUIET) -> np.ndarray:
+    """`values` (steps × lat × lon, a regular source) bilinear at the target's
+    points (steps × the target's shape). A point takes the source values
+    around it that have data, where they make up at least MISSING_SHARE of
+    the weight (xESMF's na_thres), else it is missing; past a regional
+    source's edges it is missing, or with `extrapolate` the edge's value.
+    Borrowed: scipy.interpolate.interp1d (linear): along each axis, the
+    weights of the source points for each target (interpolating the identity
+    matrix), then for a regular target rows × values × columns; for other
+    targets each point's four weights. Done on the values with missing ones
+    as 0 and on where there are values, then one over the other (the missing
+    values' weights left out)."""
+    from scipy.interpolate import interp1d
     lat, lon, values = _sorted_regular(lat, lon, values)
     periodic = is_periodic(lon)
-    if target.kind == "regular":
-        tlat, tlon = target.lat, target.lon
-        iy0, iy1, fy, iny = _axis_weights(lat, tlat, False, extrapolate)
-        ix0, ix1, fx, inx = _axis_weights(lon, tlon, periodic, extrapolate)
-        out = np.empty((values.shape[0], tlat.size, tlon.size))
-        W = [((1 - fy)[:, None] * (1 - fx)[None, :], iy0, ix0),
-             ((1 - fy)[:, None] * fx[None, :], iy0, ix1),
-             (fy[:, None] * (1 - fx)[None, :], iy1, ix0),
-             (fy[:, None] * fx[None, :], iy1, ix1)]
-        inside = iny[:, None] & inx[None, :]
-        for k in range(values.shape[0]):
-            x = values[k]
-            num = np.zeros((tlat.size, tlon.size))
-            den = np.zeros_like(num)
-            for w, iy, ix in W:
-                v = x[np.ix_(iy, ix)]
-                ok = np.isfinite(v)
-                num += np.where(ok, w * v, 0.0)
-                den += np.where(ok, w, 0.0)
-            with np.errstate(invalid="ignore", divide="ignore"):
-                out[k] = np.where((den >= MISSING_SHARE) & inside, num / den, np.nan)
-            if k % 20 == 0:
-                progress.set(k / values.shape[0], f"Bilinear: step {k + 1} of "
-                                                  f"{values.shape[0]}")
-        return out
-    # Points of a curvilinear target or a mesh.
-    plat, plon = target.points()
-    iy0, iy1, fy, iny = _axis_weights(lat, plat, False, extrapolate)
-    ix0, ix1, fx, inx = _axis_weights(lon, plon, periodic, extrapolate)
-    out = np.empty((values.shape[0], plat.size))
-    for k in range(values.shape[0]):
-        x = values[k]
-        num = np.zeros(plat.size)
-        den = np.zeros(plat.size)
-        for w, iy, ix in (((1 - fy) * (1 - fx), iy0, ix0), ((1 - fy) * fx, iy0, ix1),
-                          (fy * (1 - fx), iy1, ix0), (fy * fx, iy1, ix1)):
-            v = x[iy, ix]
-            ok = np.isfinite(v)
-            num += np.where(ok, w * v, 0.0)
-            den += np.where(ok, w, 0.0)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            out[k] = np.where((den >= MISSING_SHARE) & iny & inx, num / den, np.nan)
+    nlon = lon.size
+    if periodic:                                   # the first column again, a turn on
+        lon = np.r_[lon, lon[0] + 360.0]
+    if lat.size < 2 or lon.size < 2:
+        raise ValueError("bilinear regridding needs at least 2 latitudes and longitudes")
+
+    def axis_weights(src, at, size):
+        """(targets × size): each target's weights on the source points, held
+        at the edges; and whether it is within them."""
+        w = interp1d(src, np.eye(src.size), axis=0)(np.clip(at, src[0], src[-1]))
+        if w.shape[1] > size:                      # the wrap column is column 0
+            w[:, 0] += w[:, size]
+            w = w[:, :size]
+        return w, (at >= src[0]) & (at <= src[-1])
+
+    regular = target.kind == "regular"
+    tlat, tlon = (target.lat, target.lon) if regular else target.points()
+    wy, in_y = axis_weights(lat, np.asarray(tlat, float), lat.size)
+    wx, in_x = axis_weights(lon, _on_source_turn(lon, tlon, periodic), nlon)
+    ok = np.isfinite(values)
+    filled = np.where(ok, values, 0.0)
+    progress.set(0.2, "Bilinear")
+    if regular:
+        num = wy @ filled @ wx.T
+        den = wy @ ok.astype(float) @ wx.T
+        inside = in_y[:, None] & in_x[None, :]
+    else:
+        # Each point between its two rows and two columns: bilinear at its
+        # fractional row and column (scipy.ndimage.map_coordinates, order 1).
+        from scipy.ndimage import map_coordinates
+        at = np.vstack([np.interp(tlat, lat, np.arange(lat.size)),
+                        np.interp(_on_source_turn(lon, tlon, periodic), lon,
+                                  np.arange(lon.size))])
+        if periodic:                               # the first column again, a turn on
+            filled = np.concatenate([filled, filled[..., :1]], axis=-1)
+            ok = np.concatenate([ok, ok[..., :1]], axis=-1)
+        num = np.stack([map_coordinates(f, at, order=1, mode="nearest") for f in filled])
+        den = np.stack([map_coordinates(m, at, order=1, mode="nearest")
+                        for m in ok.astype(float)])
+        inside = in_y & in_x
+    if extrapolate:
+        inside = np.ones_like(inside)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where((den >= MISSING_SHARE) & inside, num / den, np.nan)
     return out.reshape((values.shape[0],) + target.shape)
 
 
@@ -318,7 +314,7 @@ def patch_numpy(values: np.ndarray, lat, lon, target: Grid, extrapolate: bool = 
     missing beyond the edges unless `extrapolate`)."""
     lat, lon, values = _sorted_regular(lat, lon, values)
     periodic = is_periodic(lon)
-    lin = bilinear_numpy(values, lat, lon, target, extrapolate, progress.part(0.0, 0.3))
+    lin = bilinear(values, lat, lon, target, extrapolate, progress.part(0.0, 0.3))
     tlat, tlon = target.points()
     ny, nx = lat.size, lon.size
     if ny < 4 or nx < 4:
@@ -384,9 +380,8 @@ def nearest_index(src_lat, src_lon, dst_lat, dst_lon) -> Tuple[np.ndarray, np.nd
     """(index of the nearest source point, its distance in km) for every target
     point, on the sphere: the chord between unit vectors, found with scipy's
     k-d tree (scipy.spatial.cKDTree)."""
-    from scipy.spatial import cKDTree
-    dist, idx = cKDTree(_unit(src_lat, src_lon)).query(_unit(dst_lat, dst_lon))
-    return idx, chord_to_km(dist, EARTH_R_KM)
+    from esdtools.core import geo
+    return geo.nearest(src_lon, src_lat, dst_lon, dst_lat, EARTH_R_KM)
 
 
 def nearest(values: np.ndarray, src: Grid, target: Grid, extrapolate: bool = False,
@@ -434,6 +429,8 @@ def scipy_regrid(values: np.ndarray, src: Grid, target: Grid, method: str,
     from scipy.interpolate import RegularGridInterpolator, griddata
     if method == "nearest":
         return nearest(values, src, target, extrapolate, progress)
+    if src.kind == "regular" and method == "bilinear":
+        return bilinear(values, src.lat, src.lon, target, extrapolate, progress)
     tlat, tlon = target.points()
     out = np.empty((values.shape[0], tlat.size))
     if src.kind == "regular":
@@ -582,8 +579,7 @@ def regrid(values: np.ndarray, src: Grid, target: Grid, opts: RegridOptions,
             notes.append("patch: numpy's local quadratic fit (xESMF's patch recovery when "
                          "it is installed)")
         else:
-            out = bilinear_numpy(values, src.lat, src.lon, target, opts.extrapolate,
-                                 progress)
+            out = bilinear(values, src.lat, src.lon, target, opts.extrapolate, progress)
     elif backend == "scipy":
         out = scipy_regrid(values, src, target, m, opts.extrapolate, progress=progress)
     else:

@@ -444,7 +444,7 @@ class DimsPanel(QWidget):
         if dim == var.time_dim:
             return "weighted by the length of each step"
         if dim == var.y_dim and var.grid == "regular":
-            return "weighted by cos(latitude)"
+            return "weighted by each row's area"
         return "weighted by cell width"
 
     def _pick(self, dim: str) -> Dict:

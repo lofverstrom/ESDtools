@@ -20,6 +20,15 @@ class Geodesic:
     def circle(self, lon, lat, radius, n_samples=180, endpoint=False):
         t = np.linspace(0, 2*np.pi, n_samples, endpoint=endpoint); r = radius / 111e3
         return np.column_stack([lon + r*np.cos(t), lat + r*np.sin(t)])
+    def inverse(self, a, b):                           # (flat: enough for drawing)
+        a, b = np.atleast_2d(a).astype(float), np.atleast_2d(b).astype(float)
+        dx, dy = b[:, 0] - a[:, 0], b[:, 1] - a[:, 1]
+        az = np.degrees(np.arctan2(dx, dy))
+        return np.column_stack([np.hypot(dx, dy) * 111e3, az, az])
+    def direct(self, p, az, s):
+        p = np.atleast_2d(p).astype(float); a = np.radians(az)
+        return np.column_stack([p[:, 0] + s * np.sin(a) / 111e3, p[:, 1] + s * np.cos(a) / 111e3,
+                                np.degrees(a)])
 geo.Geodesic = Geodesic
 cartopy = types.ModuleType("cartopy"); cartopy.crs = ccrs; cartopy.geodesic = geo
 sys.modules.update({"cartopy": cartopy, "cartopy.crs": ccrs, "cartopy.geodesic": geo})

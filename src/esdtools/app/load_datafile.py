@@ -145,6 +145,18 @@ class DataFilePart:
         if everything:
             self.processingCopied.emit()
 
+    def _find_files(self):
+        """Find files…: a file found by what it holds (find_files_dialog.py)."""
+        from esdtools.app.find_files_dialog import FindFilesDialog
+        folder = os.path.dirname(self.layer.path) if self.layer.path and \
+            os.path.exists(self.layer.path) else ""
+        dlg = FindFilesDialog(self)
+        if folder and not dlg._folder:
+            dlg.set_folder(folder)
+        if dlg.exec() and dlg.path():
+            QSettings(*SETTINGS).setValue("last_dir", os.path.dirname(dlg.path()))
+            self.load_file(dlg.path(), wait=False)
+
     def _from_web(self):
         """From the web…: a listed dataset or an OPeNDAP address (web_data_dialog.py)."""
         from esdtools.app.web_data_dialog import WebDataDialog

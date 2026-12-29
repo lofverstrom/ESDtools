@@ -194,6 +194,10 @@ def _render_layered(state, layers, width_px, height_px, dpi, opts, cache: LayerC
 
         if geo != cache.geometry or not layers:
             return one_pass("new view or layout")
+        from esdtools.render import insets
+        if insets.is_on(opts):
+            # An inset is axes of its own, over the map: drawn with it, in one go.
+            return one_pass("a map inset")
 
         keyed = [_layer_key(d) for d in layers]
         keys = [k for k, _arrays in keyed]

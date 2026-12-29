@@ -44,12 +44,12 @@ def clamp(percent) -> int:
 
 def saved() -> int:
     """The zoom chosen (the preference), in percent."""
-    from esdtools.app import app_settings as prefs
+    from esdtools.core import settings as prefs
     return clamp(prefs.get(PREF))
 
 
 def save(percent: int) -> int:
-    from esdtools.app import app_settings as prefs
+    from esdtools.core import settings as prefs
     value = clamp(percent)
     prefs.put(PREF, value)
     return value

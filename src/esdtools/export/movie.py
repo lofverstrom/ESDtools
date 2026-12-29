@@ -1,14 +1,16 @@
 """
 movie.py
 
-Stepping through time into a movie (MP4 or GIF), or into one image per
-frame. Each frame is read, pre-processed and drawn exactly as the Plot page
+Stepping through time into a movie (MP4, WebM or GIF), or into one image
+per frame, with a still (a poster frame) beside it if asked. Each frame is read, pre-processed and drawn exactly as the Plot page
 draws it, with the layers moved in time as timeline.py describes. No Qt:
 the Movie page runs `make_movie` on a worker thread.
 
-MP4 needs ffmpeg: the imageio-ffmpeg package brings its own
-(pip install imageio-ffmpeg), or one on the PATH is used. GIF needs only
-Pillow, which comes with matplotlib.
+MP4 and WebM need ffmpeg: the imageio-ffmpeg package brings its own
+(pip install imageio-ffmpeg), or one on the PATH is used (H.264 for MP4,
+VP9 for WebM). GIF needs only Pillow, which comes with matplotlib; a GIF
+can be kept under a size (MovieJob.gif_max_mb): its frames made smaller,
+then every other one dropped, until it fits.
 """
 from __future__ import annotations
 
@@ -27,7 +29,18 @@ from esdtools.core import perf
 from esdtools.core import timeline
 
 #: format key -> (menu words, extension)
-FORMATS = {"mp4": ("MP4 video (H.264)", "mp4"), "gif": ("Animated GIF", "gif")}
+FORMATS = {"mp4": ("MP4 video (H.264)", "mp4"), "webm": ("WebM video (VP9)", "webm"),
+           "gif": ("Animated GIF", "gif")}
+#: Each video format's ffmpeg encoder.
+ENCODERS = {"mp4": "libx264", "webm": "libvpx-vp9"}
+#: Sizes for (Movie › Size for): key -> (words, width in pixels, shape w : h).
+SIZE_TARGETS = {
+    "slides": ("Slides (16 : 9)", 1920, (16.0, 9.0)),
+    "square": ("Square, social media (1 : 1)", 1080, (1.0, 1.0)),
+    "phone": ("Phone, upright (9 : 16)", 1080, (9.0, 16.0)),
+}
+#: The poster frame: which frame is kept as a still.
+POSTERS = {"": "None", "first": "First frame", "middle": "Middle frame", "last": "Last frame"}
 #: How each frame's colors are ranged.
 COLOR_MODES = {
     "held": "Held: every frame uses the current step's range",
@@ -48,58 +61,72 @@ def ffmpeg_path() -> Optional[str]:
     return shutil.which("ffmpeg")
 
 
-_MP4_CHECK: Optional[Tuple[bool, str]] = None
+_ENCODERS_FOUND: Optional[Tuple[Optional[str], str, str]] = None
 
 
-def _check_mp4() -> Tuple[bool, str]:
-    """Whether an ffmpeg that can write H.264 is here (asked once: it runs
-    ffmpeg to list its encoders)."""
-    global _MP4_CHECK
-    if _MP4_CHECK is not None:
-        return _MP4_CHECK
+def _encoders() -> Tuple[Optional[str], str, str]:
+    """(ffmpeg, the encoders it lists, why it can't be asked) — asked once:
+    it runs ffmpeg to list its encoders."""
+    global _ENCODERS_FOUND
+    if _ENCODERS_FOUND is not None:
+        return _ENCODERS_FOUND
     exe = ffmpeg_path()
     if exe is None:
-        _MP4_CHECK = (False, "MP4 needs ffmpeg, which isn't installed: pip install "
-                             "imageio-ffmpeg (it brings its own), or install ffmpeg")
-        return _MP4_CHECK
+        _ENCODERS_FOUND = (None, "", "")
+        return _ENCODERS_FOUND
     try:
         out = subprocess.run([exe, "-hide_banner", "-encoders"], capture_output=True,
                              text=True, timeout=15)
-        ok = out.returncode == 0 and "libx264" in (out.stdout + out.stderr)
-        why = "" if ok else (f"the ffmpeg found ({exe}) can't write H.264 (libx264); "
-                             "pip install imageio-ffmpeg brings one that can")
+        listed = out.stdout + out.stderr if out.returncode == 0 else ""
+        _ENCODERS_FOUND = (exe, listed, "")
     except (OSError, subprocess.SubprocessError) as exc:
-        ok, why = False, f"ffmpeg ({exe}) didn't run: {exc}"
-    _MP4_CHECK = (ok, why)
-    return _MP4_CHECK
+        _ENCODERS_FOUND = (exe, "", f"ffmpeg ({os.path.basename(exe)}) didn't run: {exc}")
+    return _ENCODERS_FOUND
 
 
 def available(fmt: str) -> Tuple[bool, str]:
     """(usable, why not) for a movie format."""
-    if fmt == "mp4":
-        ok, why = _check_mp4()
-        if not ok:
-            return False, why
-    return True, ""                            # (GIF: Pillow, which matplotlib needs)
+    if fmt not in ENCODERS:
+        return True, ""                        # (GIF: Pillow, which matplotlib needs)
+    name = FORMATS[fmt][0].split(" (")[0]
+    exe, listed, failed = _encoders()
+    if exe is None:
+        return False, (f"{name} needs ffmpeg, which isn't installed: pip install "
+                       "imageio-ffmpeg (it brings its own), or install ffmpeg")
+    if failed:
+        return False, failed
+    codec = ENCODERS[fmt]
+    if codec not in listed:
+        return False, (f"the ffmpeg found can't write {name} ({codec}); pip install "
+                       "imageio-ffmpeg brings one that can")
+    return True, ""
 
 
 # ---------------------------------------------------------------------------
 # Writers
 # ---------------------------------------------------------------------------
 class Mp4Writer:
-    """Frames piped to ffmpeg as raw RGB; H.264, playable everywhere."""
+    """Frames piped to ffmpeg as raw RGB; H.264 (MP4, playable everywhere) or
+    VP9 (WebM, for web pages)."""
 
-    def __init__(self, path: str, fps: float, width: int, height: int, quality: int = 18):
+    def __init__(self, path: str, fps: float, width: int, height: int, quality: int = 18,
+                 fmt: str = "mp4"):
         exe = ffmpeg_path()
         if exe is None:
-            raise RuntimeError(available("mp4")[1])
+            raise RuntimeError(available(fmt)[1])
         self.size = (width, height)
         self._log = tempfile.TemporaryFile()
-        # H.264 wants even sizes: pad by a pixel where needed.
+        # H.264 and VP9 in 4:2:0 want even sizes: pad by a pixel where needed.
         cmd = [exe, "-y", "-loglevel", "error", "-f", "rawvideo", "-vcodec", "rawvideo",
                "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", f"{fps:g}", "-i", "-",
-               "-an", "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-crf", str(int(quality)),
-               "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-movflags", "+faststart", path]
+               "-an", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p"]
+        if fmt == "webm":
+            # Constant quality (crf with no bitrate cap); row-mt: faster on many cores.
+            cmd += ["-vcodec", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1",
+                    "-deadline", "good", "-cpu-used", "4", path]
+        else:
+            cmd += ["-vcodec", "libx264", "-crf", str(int(quality)),
+                    "-movflags", "+faststart", path]
         self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                       stderr=self._log)
 
@@ -131,13 +158,17 @@ class Mp4Writer:
 
 
 class GifWriter:
-    """An animated GIF, looping, via Pillow (frames are kept until the end)."""
+    """An animated GIF, looping, via Pillow (frames are kept until the end).
+    `max_bytes`: kept under that size (0: any), see `close`."""
 
-    def __init__(self, path: str, fps: float, width: int, height: int):
+    def __init__(self, path: str, fps: float, width: int, height: int, max_bytes: int = 0):
         self.path, self.size = path, (width, height)
         self.duration = int(round(1000.0 / max(fps, 0.1)))
+        self.max_bytes = int(max_bytes or 0)
         self._frames: List[Any] = []
         self._palette = None
+        #: What was done to keep it under max_bytes (for the Movie page to say).
+        self.shrunk = ""
 
     def write(self, rgb: np.ndarray) -> None:
         from PIL import Image
@@ -151,23 +182,59 @@ class GifWriter:
                                          dither=Image.Dither.NONE)
         self._frames.append(img.quantize(palette=self._palette, dither=Image.Dither.NONE))
 
+    @staticmethod
+    def _encode(frames, duration: int) -> bytes:
+        import io
+        buf = io.BytesIO()
+        # optimize=False: Pillow would otherwise trim each frame's palette.
+        frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:],
+                       duration=duration, loop=0, disposal=1, optimize=False)
+        return buf.getvalue()
+
     def close(self) -> None:
+        """Written; over max_bytes, made smaller (each frame scaled down, as
+        far as half its width) and then every other frame dropped (the same
+        length in time), until it fits or there is nothing left to drop."""
         if not self._frames:
             raise RuntimeError("no frames were drawn")
-        first, rest = self._frames[0], self._frames[1:]
-        # optimize=False: Pillow would otherwise trim each frame's palette.
-        first.save(self.path, format="GIF", save_all=True, append_images=rest,
-                   duration=self.duration, loop=0, disposal=1, optimize=False)
+        frames, duration = list(self._frames), self.duration
+        data = self._encode(frames, duration)
+        scale, dropped = 1.0, 0
+        for _ in range(8):
+            if not self.max_bytes or len(data) <= self.max_bytes:
+                break
+            if scale > 0.5:
+                # A GIF's size goes about as its area: the side by the square root.
+                scale = max(0.5, scale * min(0.95, (self.max_bytes / len(data)) ** 0.5))
+                w = max(16, int(round(self.size[0] * scale)))
+                h = max(16, int(round(self.size[1] * scale)))
+                frames = [f.resize((w, h)) for f in self._frames[::2 ** dropped]]
+            elif len(frames) > 2:
+                dropped += 1
+                frames, duration = frames[::2], duration * 2
+            else:
+                break
+            data = self._encode(frames, duration)
+        if scale < 1.0 or dropped:
+            parts = []
+            if scale < 1.0:
+                parts.append(f"{frames[0].size[0]} px wide")
+            if dropped:
+                parts.append(f"{len(frames)} frames at {1000.0 / duration:.2g} / s")
+            self.shrunk = "Made smaller to fit: " + ", ".join(parts)
+        with open(self.path, "wb") as fh:
+            fh.write(data)
 
     def abort(self) -> None:
         self._frames = []
 
 
-def open_writer(path: str, fmt: str, fps: float, width: int, height: int):
-    if fmt == "mp4":
-        return Mp4Writer(path, fps, width, height)
+def open_writer(path: str, fmt: str, fps: float, width: int, height: int,
+                gif_max_bytes: int = 0):
+    if fmt in ENCODERS:
+        return Mp4Writer(path, fps, width, height, fmt=fmt)
     if fmt == "gif":
-        return GifWriter(path, fps, width, height)
+        return GifWriter(path, fps, width, height, gif_max_bytes)
     raise ValueError(f"unknown movie format {fmt!r}")
 
 
@@ -218,6 +285,25 @@ class MovieJob:
     frames_width_px: int = 0
     frames_pattern: str = timeline.DEFAULT_PATTERN
     frames_ext: str = "png"
+    #: A GIF kept under this many megabytes (0: any size).
+    gif_max_mb: float = 0.0
+    #: A still beside the movie, "<name>_poster.png": "", "first", "middle", "last".
+    poster: str = ""
+    #: Each frame's map (Movie › Camera: a turning globe, keyframes;
+    #: export/camera.py), one per entry of `deltas`; empty: `state` for all.
+    states: List[Dict[str, Any]] = dataclasses.field(default_factory=list)
+
+
+def poster_index(which: str, n: int) -> int:
+    """The frame (0-based) kept as the poster, of `n`; -1 for none."""
+    if not which or n <= 0:
+        return -1
+    return {"first": 0, "middle": (n - 1) // 2, "last": n - 1}.get(which, -1)
+
+
+def poster_path(path: str) -> str:
+    """Beside the movie: movie.mp4 -> movie_poster.png."""
+    return os.path.splitext(path)[0] + "_poster.png"
 
 
 def read_frame(job: MovieJob, times, delta: int) -> Tuple[List[mr.LayerData], List[str]]:
@@ -291,13 +377,14 @@ def frames_size(job: MovieJob) -> Tuple[int, int, float]:
     return fw, max(1, int(round(job.height_px * k))), float(job.dpi) * k
 
 
-def frame_rgb(job: MovieJob, datas, opts, movie_rgb: np.ndarray) -> np.ndarray:
+def frame_rgb(job: MovieJob, datas, opts, movie_rgb: np.ndarray,
+              state: Optional[Dict[str, Any]] = None) -> np.ndarray:
     """A kept frame: the movie's own picture when the sizes agree, else the
-    frame drawn again at the PNGs' resolution."""
+    frame drawn again at the PNGs' resolution (in `state`: the frame's view)."""
     fw, fh, fdpi = frames_size(job)
     if (fw, fh) == (int(job.width_px), int(job.height_px)):
         return movie_rgb
-    rgba = mr.render(job.state, datas, fw, fh, fdpi, opts)
+    rgba = mr.render(state or job.state, datas, fw, fh, fdpi, opts)
     return np.ascontiguousarray(rgba[..., :3])
 
 
@@ -325,6 +412,8 @@ def make_movie(job: MovieJob, progress: Optional[Callable[[int, int, str], None]
     # and renamed at the end: never a half-written movie under the real name.
     root, ext = os.path.splitext(job.path)
     tmp = f"{root}.part{ext}" if job.path else ""
+    poster_at = poster_index(job.poster, len(job.deltas)) if job.path else -1
+    poster = ""
     try:
         for n, delta in enumerate(job.deltas):
             if cancelled is not None and cancelled():
@@ -335,17 +424,23 @@ def make_movie(job: MovieJob, progress: Optional[Callable[[int, int, str], None]
                 datas, probs = read_frame(job, times, delta)
                 problems += [p for p in probs if p not in problems]
                 opts = dict(job.opts, frame=words)
-                rgba = mr.render(job.state, datas, job.width_px, job.height_px, job.dpi, opts)
+                state = job.states[n] if n < len(job.states) else job.state
+                rgba = mr.render(state, datas, job.width_px, job.height_px, job.dpi, opts)
             rgb = np.ascontiguousarray(rgba[..., :3])
             if job.path:
                 if writer is None:
-                    writer = open_writer(tmp, job.fmt, job.fps, rgb.shape[1], rgb.shape[0])
+                    writer = open_writer(tmp, job.fmt, job.fps, rgb.shape[1], rgb.shape[0],
+                                         int(float(job.gif_max_mb or 0) * 1e6))
                 writer.write(rgb)
+                if n == poster_at:
+                    from PIL import Image
+                    poster = poster_path(job.path)
+                    Image.fromarray(rgb, "RGB").save(poster)
             if job.frames_dir:
                 from PIL import Image
                 name = timeline.frame_file_name(job.frames_pattern, words, job.frames_ext)
                 out = os.path.join(job.frames_dir, name)
-                Image.fromarray(frame_rgb(job, datas, opts, rgb), "RGB").save(out)
+                Image.fromarray(frame_rgb(job, datas, opts, rgb, state), "RGB").save(out)
                 written.append(out)
             if progress is not None:
                 progress(n + 1, len(job.deltas), f"Frame {n + 1} of {len(job.deltas)}"
@@ -353,6 +448,8 @@ def make_movie(job: MovieJob, progress: Optional[Callable[[int, int, str], None]
         if writer is not None:
             if stopped:
                 writer.abort()
+                if poster and os.path.exists(poster):
+                    os.remove(poster)
             else:
                 writer.close()
                 os.replace(tmp, job.path)
@@ -367,7 +464,9 @@ def make_movie(job: MovieJob, progress: Optional[Callable[[int, int, str], None]
             except OSError:
                 pass
     return {"path": job.path if (job.path and not stopped) else "", "frames": written,
-            "problems": problems, "cancelled": stopped}
+            "problems": problems, "cancelled": stopped,
+            "poster": poster if (poster and not stopped) else "",
+            "shrunk": getattr(writer, "shrunk", "") if writer is not None else ""}
 
 
 def lead_steps(layers: Sequence[dm.LayerSpec], store: dm.DatasetStore

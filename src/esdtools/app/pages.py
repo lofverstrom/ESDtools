@@ -84,9 +84,11 @@ def _build_plot(w):
         lambda index, region: w.send_to_analysis(index, "timeseries", region))
     page.makeSeriesRequested.connect(lambda: w.make_series())
     page.sectionAlongRequested.connect(w.section_along)
+    page.regionLayerRequested.connect(w.region_line_layer)
     page.updatePanelRequested.connect(w.update_figure_panel)
     page.stopEditingRequested.connect(lambda: w.set_editing_panel(""))
     page.layerDeleteRequested.connect(w.delete_layer_from_plot)
+    page.layerDuplicateRequested.connect(w.duplicate_layer_from_plot)
     page.renamer = w.rename_layer                # (Load Data's list follows)
     # Made late (the first time it's needed): it takes the Detail set meanwhile.
     page.set_detail(*w.detail_bar.value())
@@ -131,14 +133,14 @@ def _build_howto(w):
 
 
 def _build_cite(w):
-    from esdtools.app import cp_citation as cite
+    from esdtools.core import citation as cite
     from esdtools.ui.pages import CitationPage
     placeholders = cite.CITE_YEAR == "YEAR" or cite.CITE_URL == "URL"
     w.cite_page = CitationPage(
         f"{cite.APP_NAME} {cite.APP_VERSION}  ·  {cite.AUTHOR}, {cite.AFFILIATION}",
         "If Plot Studio helped with work you publish, please cite ESD tools. This one "
         "reference covers everything in it: Projection Studio, Colormap Studio, Climate "
-        "Analysis and Sketch Studio are all part of it.",
+        "Analysis, Data Studio and Sketch Studio are all part of it.",
         cite.all_entries(), built_on=cite.BUILT_ON,
         note="The year, URL and DOI aren't set yet: see cp_citation.py."
              if placeholders else "")

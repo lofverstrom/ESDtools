@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "esdtools"
-version = "1.0.0"
+version = "1.1.0"
 description = "ESD tools (Earth System Dynamics tools): Plot Studio, maps, sections and movies of climate and Earth-system model data (NetCDF, GRIB, binary, NumPy, tables), with Projection Studio and Colormap Studio"
 readme = "README.md"
 license = {text = "Apache-2.0"}           # LICENSE; NOTICE lists the code borrowed
@@ -28,7 +28,7 @@ classifiers = [
 ]
 dependencies = [
     "PySide6>=6.5",
-    "numpy",
+    "numpy>=2.0",               # np.percentile(weights=...)
     "xarray>=2023.1",
     "netCDF4",
     "cftime",
@@ -45,7 +45,7 @@ Homepage = "https://github.com/lofverstrom/ESDtools"
 Source = "https://github.com/lofverstrom/ESDtools"
 Issues = "https://github.com/lofverstrom/ESDtools/issues"
 Changelog = "https://github.com/lofverstrom/ESDtools/blob/main/CHANGELOG.md"
-DOI = "https://doi.org/10.5281/zenodo.25507638"
+DOI = "https://doi.org/10.5281/zenodo.25507637"
 
 [project.optional-dependencies]
 multifile = ["dask"]            # open many files lazily as one dataset
@@ -69,6 +69,7 @@ colormap-studio = "esdtools.tools.launch:colormap_studio"
 climate-analysis = "esdtools.tools.launch:climate_analysis"
 theme-builder = "esdtools.tools.launch:theme_builder"
 sketch-studio = "esdtools.tools.launch:sketch_studio"
+data-studio = "esdtools.tools.launch:data_studio"
 esdtools = "esdtools.tools.launch:apps"     # every ESD tool, to pick from
 
 [tool.setuptools.packages.find]
@@ -76,7 +77,7 @@ where = ["src"]
 namespaces = true          # the Studios' folders are plain modules, no __init__.py
 
 [tool.setuptools.package-data]
-"*" = ["*.svg", "*.png", "*.json", "*.md", "*.txt"]
+"*" = ["*.svg", "*.png", "*.json", "*.md", "*.txt", "*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

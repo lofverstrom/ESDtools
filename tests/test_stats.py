@@ -5,6 +5,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
@@ -60,7 +61,8 @@ def test_area_weighted_histogram():
     z = np.array([[1.0, 1.0], [2.0, np.nan], [3.0, 3.0]])
     w = stats.valid_weights(z, lat)
     assert w is not None and len(w) == len(stats.valid_values(z)) == 5
-    assert abs(w[2] - 1.0) < 1e-12 and w[0] < 0.2, "the equator weighs most"
+    band = np.diff(np.sin(np.deg2rad([-90.0, -40.0, 40.0, 90.0])))   # each row's band
+    assert np.allclose(w, [band[0], band[0], band[1], band[2], band[2]]), "the equator weighs most"
     counts, edges = stats.histogram(stats.valid_values(z), 3, 0.5, 3.5, weights=w)
     assert abs(counts.sum() - 100.0) < 1e-9, "% of the area"
     assert counts[1] > counts[0] and counts[1] > counts[2]
@@ -72,8 +74,28 @@ def test_area_weighted_histogram():
     s = stats.summarize(z, lat)
     assert s.wpct and s.wpct[50] == 2.0
     lv = stats.in_levels(stats.valid_values(z), [1.5, 2.5], w)
-    assert lv["below"] < 25 and lv["inside"] > 55, lv
+    total = 2 * band[0] + band[1] + 2 * band[2]
+    assert np.isclose(lv["below"], 100 * 2 * band[0] / total), lv
+    assert np.isclose(lv["inside"], 100 * band[1] / total), lv
     x, y = stats.normal_curve(s, edges, 100.0, weighted=True)
     assert y.max() > 0
     x, y = stats.smooth_curve(stats.valid_values(z), edges, weights=w, count=100.0)
     assert y.max() > 0
+
+
+def test_the_numbers_saved_as_csv_text_and_excel(tmp_path):
+    import pandas as pd
+    lat = np.array([-80.0, 0.0, 80.0])
+    z = np.array([[1.0, 1.0], [2.0, np.nan], [3.0, 3.0]])
+    s = stats.summarize(z, lat)
+    assert stats.save_numbers(str(tmp_path / "a.csv"), ["tas"], [s], "°C") == "CSV"
+    got = pd.read_csv(tmp_path / "a.csv", index_col=0)
+    assert list(got.columns) == ["tas (°C)"] and got.loc["Maximum", "tas (°C)"] == 3.0
+    assert got.loc["Area-weighted mean", "tas (°C)"] == pytest.approx(s.wmean)
+    stats.save_numbers(str(tmp_path / "a.txt"), ["after", "before"], [s, s])
+    assert (tmp_path / "a.txt").read_text().splitlines()[0] == "Statistic\tafter\tbefore"
+    pytest.importorskip("openpyxl")
+    assert stats.save_numbers(str(tmp_path / "a.xlsx"), ["tas"], [s]) == "Excel"
+    assert pd.read_excel(tmp_path / "a.xlsx", index_col=0).loc["Values", "tas"] == 5
+    with pytest.raises(ValueError):
+        stats.save_numbers(str(tmp_path / "a.json"), ["tas"], [s])

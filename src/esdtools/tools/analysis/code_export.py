@@ -80,7 +80,7 @@ def script(session, analysis_key: str, settings: Dict[str, Any], name: str,
     it to)]) for `analysis_key` run with `settings` (the page's: "options",
     "input", "region", "second") into a result called `name`. `inputs`: the
     datasets as they were when it ran (a result's), else the session's now."""
-    from esdtools.app import cp_citation as cite
+    from esdtools.core import citation as cite
     from esdtools.tools.analysis import runs
     fn = runs.RUNS.get(analysis_key)
     if fn is None:
@@ -381,7 +381,7 @@ def dialog(session, args: Dict[str, Any], inputs=None, parent=None):
 
 def _private() -> bool:
     try:
-        from esdtools.app import app_settings as prefs
+        from esdtools.core import settings as prefs
         return bool(prefs.get("private_paths"))
     except Exception:                          # noqa: BLE001 - (no settings): private
         return True

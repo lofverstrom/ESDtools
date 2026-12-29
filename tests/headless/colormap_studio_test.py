@@ -509,7 +509,7 @@ def check_window_and_how_to():
     assert cm.MainWindow.TAB_KEYS[win._nav_buttons().index(win.nav_howto)] == "howto"
     win.nav_howto.setChecked(True)
     assert win.stack.currentWidget() is win.howto_mode
-    assert "Five ways" in modes.HOWTO_HTML
+    assert "Six ways" in modes.HOWTO_HTML and "<b>Recolor</b>" in modes.HOWTO_HTML
     assert win.nav_apps.isVisible() or not hasattr(win.nav_apps, "isVisible") or True
 
 
@@ -616,7 +616,7 @@ def check_tabs_fit():
     assert f.folded is False, "and back to one"
 
     # -- CPU and memory -------------------------------------------------------------------------
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     from esdtools.core import resources  # noqa: E402
     assert prefs.DEFAULTS["show_resources"] is False
     assert resources.text().startswith("CPU ")

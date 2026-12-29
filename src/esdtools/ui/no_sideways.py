@@ -14,7 +14,7 @@ found; this keeps one missed from hiding a panel's labels.)
     install(app)     once, at the start (ui/shell.prepare_application)
 
 Borrowed: an application-wide event filter, as ui/tooltips.py's and
-app_settings.ScrollGuard's; it looks only at Show events, never at a
+scroll_guard.ScrollGuard's; it looks only at Show events, never at a
 widget being taken apart.
 """
 from __future__ import annotations

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QVBoxLayout,
 )
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.core import tunnel as TN
 from esdtools.ui import theme as T
 from esdtools.ui.widgets import GhostButton, PrimaryButton

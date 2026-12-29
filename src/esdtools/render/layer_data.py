@@ -78,6 +78,18 @@ class LayerData:
     #: without a test.
     pvalue: Optional[np.ndarray] = None
     sig: Any = None
+    #: Dots (Colormap › Grid cells › Dots): another variable's values at the
+    #: same points, raw (in its file's units), to size the dots by and to keep
+    #: only some of them (render/fields.py); the points' names (stations), for
+    #: labels; and what went wrong reading them, said on the card. Cut out with
+    #: the field (grids.view_subset).
+    dot_size_values: Optional[np.ndarray] = None
+    dot_filter_values: Optional[np.ndarray] = None
+    dot_names: Optional[np.ndarray] = None
+    dot_note: str = ""
+    dot_size_label: str = ""          # "record_length (years)": the size key's title
+    #: The variables the dots can be sized or filtered by (the Colormap card's lists).
+    dot_candidates: List[str] = field(default_factory=list)
     #: An unstructured mesh's cells: (corner lon (n, k), corner lat (n, k)),
     #: degrees (core/grid_file.corners_for), or None: drawn as triangles
     #: between the cells' centres. Cut out with the field (grids.view_subset).
@@ -98,6 +110,12 @@ class LayerData:
     read_key: str = field(default="", repr=False, compare=False)
     held_key: str = field(default="", repr=False, compare=False)
     stale: bool = False
+    #: A line's error (its settings' err_mode): (low, high) along it, or None;
+    #: why there is none when asked for (err_note); and the file's variables
+    #: that could give it (the same dimensions: the Error bars card's lists).
+    err: Any = None
+    err_note: str = ""
+    err_candidates: List[str] = field(default_factory=list)
 
     @property
     def whole(self) -> "LayerData":
@@ -559,7 +577,174 @@ def _prepare_section(index: int, layer: dm.LayerSpec, store: dm.DatasetStore,
         parts.append(f"{dim} {lab or int(pick.get('index', 0)) + 1}")
     data.when = ", ".join(parts + notes)
     data.settings = settings_for(kind, layer.settings)
+    if line:
+        data.err_candidates = error_candidates(info, var)
+        _line_error(index, layer, store, info, var, data)
     return data
+
+
+#: Names that say a variable is another's error, or its low and high values
+#: (the Error bars card offers them first): temp_err, temp_sd, temp_lo ...
+ERR_WORDS = ("err", "error", "sd", "std", "stdev", "se", "sem", "unc", "uncertainty", "ci",
+             "spread", "sigma")
+LO_WORDS = ("lo", "low", "lower", "min", "q05", "p05", "p5", "p10", "q10", "q25", "p25")
+HI_WORDS = ("hi", "high", "upper", "max", "q95", "p95", "p90", "q90", "q75", "p75")
+
+
+def error_candidates(info, var) -> List[str]:
+    """The file's other variables with `var`'s dimensions (one could be its
+    error, or its low and high values), the likeliest first."""
+    out = [n for n, v in info.variables.items()
+           if n != var.name and tuple(getattr(v, "dims", ())) == tuple(var.dims)]
+    stem = var.name.lower()
+
+    def rank(name: str) -> tuple:
+        low = name.lower()
+        tail = low[len(stem):].strip("_- ") if low.startswith(stem) else ""
+        known = tail in ERR_WORDS + LO_WORDS + HI_WORDS
+        return (0 if known else 1 if low.startswith(stem) else 2, name)
+    return sorted(out, key=rank)
+
+
+def guess_error(var_name: str, candidates: Sequence[str]) -> Dict[str, str]:
+    """{"err_var": ...} or {"err_lo": ..., "err_hi": ...} from the names alone
+    (temp_err; temp_lo and temp_hi), else {}."""
+    stem = var_name.lower()
+
+    def tail(name: str) -> str:
+        low = name.lower()
+        return low[len(stem):].strip("_- ") if low.startswith(stem) else ""
+    lo = next((c for c in candidates if tail(c) in LO_WORDS), "")
+    hi = next((c for c in candidates if tail(c) in HI_WORDS), "")
+    if lo and hi:
+        return {"err_lo": lo, "err_hi": hi}
+    pm = next((c for c in candidates if tail(c) in ERR_WORDS), "")
+    return {"err_var": pm} if pm else {}
+
+
+def _line_error(index: int, layer: dm.LayerSpec, store: dm.DatasetStore, info, var,
+                data: "LayerData") -> None:
+    """A line's error bars (Error bars card): (low, high) along it, in data.err.
+
+    Taken as distances from the line, in the file's units (± the error
+    variable; or the line's own values minus the low ones, the high minus
+    the line's), then scaled as Pre-process › Units scales the line: an
+    anomaly or a units offset moves the line, not how far its error reaches."""
+    import copy as _copy
+    s = data.settings or {}
+    mode = s.get("err_mode")
+    if mode not in ("pm", "bounds"):
+        return
+    names = [s.get("err_var")] if mode == "pm" else [s.get("err_lo"), s.get("err_hi")]
+    if not all(names):
+        data.err_note = "choose the variable that gives the error"
+        return
+    missing = [n for n in names if n not in info.variables]
+    if missing:
+        data.err_note = f"there is no variable {missing[0]} in this file"
+        return
+    if any(tuple(info.variables[n].dims) != tuple(var.dims) for n in names):
+        data.err_note = f"{names[0]} hasn't the same dimensions as {var.name}"
+        return
+
+    def raw(name: str) -> np.ndarray:
+        spec = _copy.deepcopy(layer)
+        spec.variable = name
+        spec.processing = {}
+        spec.settings = {}
+        return np.asarray(_prepare_section(index, spec, store, info, info.variables[name]).z,
+                          dtype=float)
+    try:
+        base = raw(var.name)
+        if mode == "pm":
+            e = np.abs(raw(names[0]))
+            below, above = e, e
+        else:
+            below, above = base - raw(names[0]), raw(names[1]) - base
+    except Exception as exc:                   # noqa: BLE001 - said on the card
+        data.err_note = f"the error couldn't be read ({exc})"
+        return
+    z = np.asarray(data.z, dtype=float)
+    if below.shape != z.shape:
+        data.err_note = ("the error can't follow Pre-process › Averages (the line has "
+                         "other steps than its error): switch them off to see it")
+        return
+    scale = 1.0
+    if preprocess.is_active(layer.processing):
+        scale = abs(float(preprocess.unit_map(var.units, preprocess.settings(
+            layer.processing))[0] or 1.0))
+    data.err = (z - below * scale, z + above * scale)
+
+
+#: The dots' own settings that need another variable read (render/fields.py).
+DOT_VARS = ("dot_size_var", "dot_filter_var")
+#: dot_size_var for the dots sized by the layer's own values (what it draws).
+DOT_SELF = "@layer"
+
+
+def dots_wanted(layer: dm.LayerSpec) -> bool:
+    s = layer.settings or {}
+    return (layer.view == "map" and layer.plot_type == "gridded"
+            and s.get("cells") == "dots")
+
+
+def dot_candidates(info, var) -> List[str]:
+    """The variables a dots layer can be sized or filtered by: numbers of the
+    same file on the same points (a station's record length, elevation ...)."""
+    horiz = [d for d in dict.fromkeys((var.y_dim, var.x_dim)) if d]
+    out = []
+    for name, other in info.variables.items():
+        if name == var.name or not other.plottable:
+            continue
+        if all(d in other.dims for d in horiz):
+            out.append(name)
+    return out
+
+
+def _dot_values(index: int, layer: dm.LayerSpec, store: dm.DatasetStore, info, var,
+                data: "LayerData") -> None:
+    """A dots layer's other variables (size, filter) and names, in data."""
+    import copy as _copy
+    s = layer.settings or {}
+    shape = np.shape(data.z)
+    notes = []
+    data.dot_candidates = dot_candidates(info, var)
+    for key, attr in (("dot_size_var", "dot_size_values"),
+                      ("dot_filter_var", "dot_filter_values")):
+        name = str(s.get(key) or "")
+        if not name:
+            continue
+        if name == DOT_SELF and key == "dot_size_var":
+            # The values the layer draws (after Pre-process), as its colors are.
+            data.dot_size_values = np.ma.filled(np.ma.asarray(data.z, dtype=float), np.nan)
+            units = getattr(data, "units", "") or var.units
+            data.dot_size_label = f"{var.name} ({units})" if units else var.name
+            continue
+        if name not in info.variables:
+            notes.append(f"there is no variable {name} in this file")
+            continue
+        spec = _copy.deepcopy(layer)
+        spec.variable, spec.processing, spec.settings = name, {}, {}
+        spec.plot_type, spec.v_variable = "gridded", ""
+        try:
+            got, problems = _prepare_layers([spec], store)
+            if problems or not got:
+                raise ValueError("; ".join(problems) or "nothing read")
+            values = np.ma.filled(np.ma.asarray(got[0].z, dtype=float), np.nan)
+        except Exception as exc:               # noqa: BLE001 - said on the card
+            notes.append(f"{name} couldn't be read ({exc})")
+            continue
+        if values.shape != shape:
+            notes.append(f"{name} isn't on the same points as {var.name}")
+            continue
+        setattr(data, attr, values)
+        if key == "dot_size_var":
+            units = info.variables[name].units
+            data.dot_size_label = f"{name} ({units})" if units else name
+    names = dm.point_names(info, var, int(np.size(data.z)))
+    if names is not None and names.shape == (int(np.size(data.z)),):
+        data.dot_names = names.reshape(shape)
+    data.dot_note = "; ".join(notes)
 
 
 def _time_span(layer: dm.LayerSpec, info, var: dm.VarInfo, notes) -> str:
@@ -699,7 +884,8 @@ def month_mean(layer: dm.LayerSpec, store: dm.DatasetStore):
                       "picks": {d: v for d, v in (layer.picks or {}).items()
                                 if d != var.time_dim},
                       "where": layer.where, "zonal": p.get("zonal_mean"),
-                      "region": [p.get(k) for k in ("region_on", "region_keep", "region_lat0",
+                      "region": [p.get(k) for k in ("region_on", "region_keep", "region_shapes",
+                                                    "region_lat0",
                                                     "region_lat1", "region_lon0",
                                                     "region_lon1")]},
                      sort_keys=True, default=str)
@@ -865,7 +1051,13 @@ def _prepare_key(layer: dm.LayerSpec) -> str:
                        # Its formulas (changed since: read again).
                        "fx": dm.formula_key(layer.path),
                        # The layer it filters by (changed since: read again).
-                       "filter": _filter_source(layer)},
+                       "filter": _filter_source(layer),
+                       # A line's error bars: from which variables (read with it).
+                       "err": [(layer.settings or {}).get(k) for k in
+                               ("err_mode", "err_var", "err_lo", "err_hi")],
+                       # Dots: sized or filtered by which variables (read with it).
+                       "dots": [(layer.settings or {}).get(k) for k in DOT_VARS]
+                       if dots_wanted(layer) else None},
                       sort_keys=True, default=str)
 
 
@@ -1211,6 +1403,8 @@ def _prepare_layers(layers: Sequence[dm.LayerSpec], store: dm.DatasetStore,
             except Exception:                  # noqa: BLE001 - triangles then
                 pass
         data.settings = layer_settings(data, layer.settings)
+        if dots_wanted(layer) and data.z is not None:
+            _dot_values(index, layer, store, info, var, data)
         data.read_key, data.held_key = key, hold_key(layer)
         out.append(data)
         timing = perf.current()

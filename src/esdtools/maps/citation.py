@@ -2,7 +2,7 @@
 citation.py
 
 How to cite Projection Studio: cite Plot Studio, of which it is part (one
-reference for the whole project, in app/cp_citation.py). Its own name and
+reference for the whole project, in core/citation.py). Its own name and
 version stay here, for its window.
 """
 from __future__ import annotations
@@ -11,9 +11,9 @@ APP_NAME = "Projection Studio"
 from esdtools import __version__ as _release  # noqa: E402
 APP_VERSION = _release
 
-# The citation is Plot Studio's, defined once in app/cp_citation.py:
+# The citation is Plot Studio's, defined once in core/citation.py:
 # Projection Studio is part of it, and cited with it.
-from esdtools.app import cp_citation as _cp  # noqa: E402
+from esdtools.core import citation as _cp  # noqa: E402
 
 AUTHOR, AFFILIATION = _cp.AUTHOR, _cp.AFFILIATION
 AUTHOR_LAST, AUTHOR_FIRST_INITIAL = _cp.AUTHOR_LAST, _cp.AUTHOR_FIRST_INITIAL

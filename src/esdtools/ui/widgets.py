@@ -437,6 +437,7 @@ class PrimaryButton(QPushButton):
                                              20 if part == lead else 18))
             else:
                 label.setText(part)            # a QLabel: '&' shows as is
+                self._words = label
             label.setAttribute(Qt.WA_TransparentForMouseEvents)
             label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
             lay.addWidget(label)
@@ -444,11 +445,24 @@ class PrimaryButton(QPushButton):
         # Measured with the stylesheet's semibold size, not the layout's
         # sizeHint: the stylesheet has not reached the labels yet, so their
         # hint is for the default font and the text would clip.
+        self._parts = (lead, trail)
+        self._fit(text)
+
+    def _fit(self, text: str) -> None:
+        lead, trail = self._parts
         text_w = QFontMetrics(sized_font(self.font(), getattr(T, "BUTTON_FS", T.FS),
                                          QFont.DemiBold)).horizontalAdvance(text)
         icons_w = (20 if lead else 0) + (18 if trail else 0)
         gaps = 9 * (sum(1 for part in (lead, text, trail) if part) - 1)
         self.setMinimumWidth(14 + icons_w + gaps + text_w + 14 + 12)
+
+    def set_words(self, text: str) -> None:
+        """New words (the button's own setText would draw over its label)."""
+        label = getattr(self, "_words", None)
+        if label is not None:
+            label.setText(text)
+            self.setAccessibleName(text)
+            self._fit(text)
 
     def sizeHint(self) -> QSize:
         return QSize(self.minimumWidth(), T.BUTTON_H)

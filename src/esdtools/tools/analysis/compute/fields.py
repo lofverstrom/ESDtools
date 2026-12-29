@@ -3,17 +3,20 @@ fields.py
 
 What the Mean state & variability analyses share (no Qt):
 
-* the calendar of each step (year, month, day, day of the year), read from
-  the dates as Plot Studio shows them, so any calendar works;
+* the calendar of each step (year, month, day, day of the year, days in its
+  month), from xarray's .dt accessor on the dates, so every calendar a file
+  can have (standard, noleap, 360_day ...) counts its own days;
+* means of each month, and weighted means of groups of months (seasons,
+  years), with xarray's groupby;
 * the spatial side of a DataArray: its dimensions, latitude and longitude on
-  them, cos(latitude) area weights, and its coordinates for the output;
+  them, area weights (a regular grid's rows by their latitude bands' areas),
+  and its coordinates for the output;
 * weighted, missing-aware statistics along the first axis;
 * FieldsResult: a result's quick look as a list of plots (maps, series,
   a histogram or a line of text) for the Results page.
 """
 from __future__ import annotations
 
-import calendar
 import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -33,45 +36,101 @@ SEASON_MONTHS = {"DJF": (12, 1, 2), "MAM": (3, 4, 5), "JJA": (6, 7, 8), "SON": (
 class Calendar:
     years: np.ndarray
     months: np.ndarray
-    days: np.ndarray
+    days: np.ndarray                   # day of the month
     labels: List[str]
+    doy: np.ndarray                    # day of the year, 1..366 (1..360, 1..365)
+    month_lengths: np.ndarray          # days in each step's month, in its calendar
+    decimal_years: np.ndarray          # each step as a decimal year (1995.46), in its calendar
 
-    @property
-    def doy(self) -> np.ndarray:
-        """Day of the year, 1..366 (a 360-day calendar gives 1..360)."""
-        out = np.zeros(self.years.size, dtype=int)
-        for i, (y, m, d) in enumerate(zip(self.years, self.months, self.days, strict=True)):
-            out[i] = sum(month_days(int(y), k) for k in range(1, int(m))) + int(d)
-        return out
+    def days_of(self, year: int, month: int) -> float:
+        """Days in that month of the file's calendar (a month among the steps')."""
+        if not hasattr(self, "_lengths"):
+            self._lengths = {(int(y), int(m)): float(n) for y, m, n in
+                             zip(self.years, self.months, self.month_lengths, strict=True)}
+        return self._lengths[(int(year), int(month))]
 
 
 def calendar_of(times) -> Optional[Calendar]:
-    """The year, month and day of each step (None when the dates aren't known)."""
+    """The year, month, day, day of the year and days in the month of each
+    step, in the dates' own calendar (None when the times aren't dates).
+    Borrowed: xarray's .dt accessor (year, month, day, dayofyear,
+    days_in_month), which reads numpy and cftime dates alike."""
     if times is None:
         return None
+    import xarray as xr
     from esdtools.core import data_model as dm
+    arr = np.asarray(times).ravel()
     try:
-        labels = [t.text for t in dm.format_time_values(np.asarray(times))]
-    except Exception:                          # noqa: BLE001 - not dates
+        dt = xr.DataArray(arr, dims=("time",)).dt
+        parts = [np.asarray(getattr(dt, k).values, dtype=int)
+                 for k in ("year", "month", "day", "dayofyear", "days_in_month")]
+        labels = [t.text for t in dm.format_time_values(arr)]
+    except (AttributeError, TypeError, ValueError):     # not dates
         return None
-    ys, ms, ds = [], [], []
-    for text in labels:
-        try:
-            y, m, d = text[:10].split("-")[:3]
-            ys.append(int(y))
-            ms.append(int(m))
-            ds.append(int(d[:2]))
-        except (ValueError, IndexError):
-            return None
-    return Calendar(np.asarray(ys), np.asarray(ms), np.asarray(ds), labels)
+    years, months, days, doy, lengths = parts
+    return Calendar(years, months, days, labels, doy, lengths,
+                    np.asarray(dt.decimal_year.values, dtype=float))
 
 
-def month_days(year: int, month: int) -> int:
-    """Days in a month of the standard calendar (weights for seasonal means)."""
-    try:
-        return calendar.monthrange(int(year), int(month))[1]
-    except (ValueError, OverflowError):
-        return 30
+def grouped(values: np.ndarray, keys: Sequence[Any], how: str = "mean", ddof: int = 0
+            ) -> Tuple[np.ndarray, np.ndarray]:
+    """(the groups' keys in sorted order, the mean, sum or standard deviation
+    of each group's rows (rows × space), missing values left out). Borrowed:
+    xarray's groupby(...).mean() / .sum() / .std()."""
+    import xarray as xr
+    values = np.asarray(values, dtype=float)
+    da = xr.DataArray(values, dims=("row",) + tuple(f"d{i}" for i in range(values.ndim - 1)))
+    key = xr.DataArray(np.asarray(keys), dims=("row",), name="group")
+    g = da.groupby(key)
+    with np.errstate(invalid="ignore", divide="ignore"), _quiet_nan():
+        res = (g.std("row", ddof=ddof, skipna=True) if how == "std" else
+               getattr(g, how)("row", skipna=True))
+    first = np.moveaxis(np.asarray(res.values, dtype=float), list(res.dims).index("group"), 0)
+    return np.asarray(res.coords["group"].values), first
+
+
+def month_means(values: np.ndarray, cal: Calendar) -> Tuple[List[Tuple[int, int]], np.ndarray]:
+    """((year, month) of each month there are steps in, in order; the mean of
+    its steps (missing values left out), months × space): grouped()."""
+    codes, mean = grouped(values, cal.years * 12 + (cal.months - 1))
+    return [(int(k) // 12, int(k) % 12 + 1) for k in codes], mean
+
+
+def group_means(values: np.ndarray, groups: Sequence[Any], weights: Sequence[float],
+                need: Optional[int] = None) -> Tuple[List[Any], np.ndarray, List[int]]:
+    """Weighted means of groups of rows of `values` (rows × space): (the
+    groups in sorted order, their means, how many rows each had). A row whose
+    group is None is left out; with `need`, a group with fewer rows is too.
+    A missing value leaves out its weight. Borrowed: xarray's groupby(...).sum()
+    (the sum of value × weight over the sum of the weights where there is a value)."""
+    values = np.asarray(values, dtype=float)
+    rows = [i for i, g in enumerate(groups) if g is not None]
+    if not rows:
+        return [], np.empty((0,) + values.shape[1:]), []
+    labels = sorted({groups[i] for i in rows})
+    code = {g: k for k, g in enumerate(labels)}
+    codes = np.array([code[groups[i]] for i in rows])
+    counts = np.bincount(codes, minlength=len(labels))
+    x = values[rows]
+    w = np.asarray(weights, dtype=float)[rows].reshape((-1,) + (1,) * (x.ndim - 1))
+    ok = np.isfinite(x)
+    _c, num = grouped(np.where(ok, x * w, np.nan), codes, "sum")
+    _c, den = grouped(np.where(ok, w, 0.0), codes, "sum")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = num / den
+    keep = [k for k in range(len(labels)) if need is None or counts[k] >= need]
+    return [labels[k] for k in keep], mean[keep], [int(counts[k]) for k in keep]
+
+
+def season_year(year: int, month: int, name: str) -> int:
+    """The year a month's season is labelled with: DJF by its December's year
+    (December 2000 to February 2001 is DJF 2000), as xarray's seasonal
+    resampling (resample(time="QS-DEC")) and Plot Studio label it."""
+    return year - 1 if (name == "DJF" and month in (1, 2)) else year
+
+
+#: Each month's season.
+SEASON_OF = {m: name for name, months in SEASON_MONTHS.items() for m in months}
 
 
 # ---------------------------------------------------------------------------
@@ -86,10 +145,13 @@ class Space:
     coords: Dict[str, Any] = field(default_factory=dict)   # for the output Dataset
 
     def weights(self) -> np.ndarray:
-        """cos(latitude) on `shape` (ones when the latitudes aren't known)."""
+        """Each point's area on `shape` (ones when the latitudes aren't known):
+        a regular grid's rows by their bands' areas, other grids by
+        cos(latitude), as Plot Studio's means (preprocess.lat_area_weights)."""
         if self.lat is None:
             return np.ones(self.shape)
-        return np.clip(np.cos(np.deg2rad(self.lat)), 0.0, None)
+        from esdtools.core.preprocess import lat_area_weights
+        return np.asarray(lat_area_weights(self.lat), dtype=float)
 
     def axis(self, dim: Optional[str]) -> Optional[int]:
         return self.dims.index(dim) if dim and dim in self.dims else None
@@ -142,7 +204,7 @@ def area_mean(values: np.ndarray, w: np.ndarray) -> np.ndarray:
 
 def _quantile(x: np.ndarray, w: Optional[np.ndarray], q: float) -> np.ndarray:
     """The q (0..1) quantile of each column of `x` (k × m), NaNs left out,
-    weighted (each value at the middle of its weight) when `w` is given."""
+    weighted when `w` is given (stats.weighted_percentiles: numpy's)."""
     if w is None:
         with np.errstate(all="ignore"), _quiet_nan():
             return np.nanquantile(x, q, axis=0)

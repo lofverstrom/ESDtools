@@ -70,7 +70,7 @@ def build_window(doc: Optional[ThemeDoc] = None, send: Optional[Callable] = None
         QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QVBoxLayout, QWidget,
     )
 
-    from esdtools.app import app_settings as prefs
+    from esdtools.core import settings as prefs
     from esdtools.tools.theme_builder.inspector import Inspector
     from esdtools.tools.theme_builder.preview import Preview
     from esdtools.tools.theme_builder.readability import ReadabilityPanel
@@ -472,14 +472,15 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     from PySide6.QtWidgets import QApplication
 
-    from esdtools.app import app_settings as prefs
+    from esdtools.core import settings as prefs
     from esdtools.ui.shell import prepare_application
     QApplication.setApplicationName(APP_NAME)
     from esdtools import SETTINGS_ORG
     QApplication.setOrganizationName(SETTINGS_ORG)
     app = QApplication(sys.argv[:1])
     prepare_application(app)
-    prefs.ScrollGuard.install(app)
+    from esdtools.ui.scroll_guard import ScrollGuard
+    ScrollGuard.install(app)
     if path:
         try:
             doc = ThemeDoc.load(path)

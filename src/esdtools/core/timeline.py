@@ -187,13 +187,22 @@ def aligned(times: Sequence[LayerTime], lead_index: int) -> Dict[int, Tuple[int,
     lead_index = min(max(int(lead_index), 0), t.count - 1)
     out[t.pos] = (t.source(lead_index), None)
     when = t.values[lead_index]
+    now = t.values[min(max(int(t.index), 0), t.count - 1)]
+
+    def held(o, at):
+        """The layer's step at or before the date `at` (held until its next)."""
+        return min(max(bisect.bisect_right(o.values, at + _EPS) - 1, 0), o.count - 1)
+
     for o in moving(times):
         if o is t:
             continue
-        i = bisect.bisect_right(o.values, when + _EPS) - 1
-        i = min(max(i, 0), o.count - 1)
+        # A layer put some steps away from the lead on purpose (one field's
+        # January and July, as two layers) keeps that many of its own steps
+        # away; lined up, as usual, it is 0.
+        ahead = int(o.index) - held(o, now)
+        i = min(max(held(o, when) + ahead, 0), o.count - 1)
         blend = None
-        if ALIGN == "interp" and i + 1 < o.count and o.values[i] < when - _EPS:
+        if ahead == 0 and ALIGN == "interp" and i + 1 < o.count and o.values[i] < when - _EPS:
             span = o.values[i + 1] - o.values[i]
             w = (when - o.values[i]) / span if span > 0 else 0.0
             if 1e-6 < w < 1.0 - 1e-6:

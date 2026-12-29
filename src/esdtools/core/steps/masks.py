@@ -99,6 +99,22 @@ def _region_apply(s: Slice, p: Dict[str, Any]) -> None:
 
 def _region_code(c: CodeContext, p: Dict[str, Any]) -> List[str]:
     num = c.num
+    shapes = list(p.get("region_shapes") or [])
+    if shapes:
+        from esdtools.core import ref_regions as RR
+        ref = c.targets[0]
+        L = [f"    # Region: {'keep inside' if p['region_keep'] == 'inside' else 'keep outside'} "
+             f"{RR.words_of(shapes)}",
+             f"    if lon.ndim == 1 and lat.ndim == 1 and {ref}.ndim == 2:",
+             "        LON, LAT = np.meshgrid(lon, lat)",
+             "    else:",
+             f"        LON, LAT = np.broadcast_to(lon, {ref}.shape), "
+             f"np.broadcast_to(lat, {ref}.shape)"]
+        L += RR.code_lines(shapes)
+        keep = "inside" if p["region_keep"] == "inside" else "~inside"
+        for t in c.targets:
+            L.append(f"    {t} = np.where({keep}, {t}, np.nan)")
+        return L
     la0, la1 = sorted((float(p["region_lat0"]), float(p["region_lat1"])))
     lo0, lo1 = float(p["region_lon0"]), float(p["region_lon1"])
     span = (lo1 - lo0) % 360.0 or (360.0 if lo1 != lo0 else 0.0)
@@ -125,6 +141,9 @@ register(Step(
         "region_lat0": -90.0, "region_lat1": 90.0,
         "region_lon0": -180.0, "region_lon1": 180.0,
         "region_keep": "inside",
+        # The standard regions instead of the box (core/ref_regions.py keys:
+        # "ar6:MED", "cmip7:nh"); empty: the box.
+        "region_shapes": [],
     },
     description="Keep the data inside (or outside) a latitude/longitude box. Longitudes "
                 "may run across the date line (150 to -120).",

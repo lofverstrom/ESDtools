@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from esdtools.app.cp_citation import APP_VERSION
+from esdtools.core.citation import APP_VERSION
 from esdtools.app.movie_page import BUTTON_GAP, SETTINGS, card, muted, spin
 from esdtools.render import composer
 from esdtools.ui import theme as T

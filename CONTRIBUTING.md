@@ -24,6 +24,14 @@ issue.
 3. Run the checks before you push:
 
    ```bash
+   bash scripts/run_tests.sh          # lint, the pages, the calculations
+   bash scripts/run_tests.sh --all    # and the real Qt and libraries (slower)
+   bash scripts/run_tests.sh --help   # every mode (--lint, --pages, --calc ...)
+   ```
+
+   Or the steps one by one:
+
+   ```bash
    python tests/headless/run_all.py            # the pages (stand-in Qt)
    python -m pytest tests --ignore=tests/real  # the calculations
    ruff check src tests

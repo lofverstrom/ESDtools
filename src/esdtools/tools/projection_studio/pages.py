@@ -13,8 +13,9 @@ from PySide6.QtWidgets import (
     QComboBox, QGridLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.maps import citation as cite
+from esdtools.ui import controls as C
 from esdtools.ui import theme as T
 from esdtools.ui.pages import (
     AboutPage, CitationPage, HtmlHelper, HtmlPage, page_header,
@@ -128,18 +129,7 @@ class SettingsPage(QWidget):
         self.col.addWidget(card)
         return grid
 
-    def _row(self, grid: QGridLayout, text: str, widget: QWidget, tip: str = ""):
-        row = grid.rowCount()
-        label = QLabel(text)
-        label.setObjectName("FieldLabel")
-        grid.addWidget(label, row, 0, Qt.AlignLeft | Qt.AlignVCenter)
-        grid.addWidget(widget, row, 1, Qt.AlignLeft | Qt.AlignVCenter)
-        if tip:
-            note = QLabel(tip)
-            note.setObjectName("Muted")
-            note.setWordWrap(True)
-            grid.addWidget(note, row, 2)
-            widget.setToolTip(tip)
+    _row = staticmethod(C.setting_row)   # (ui/controls.py)
 
     def _seg(self, grid, key: str, text: str, options, tip: str = ""):
         seg = SegmentedControl(options)
@@ -260,7 +250,7 @@ def about_page() -> QWidget:
 
 
 def cite_page() -> QWidget:
-    # One reference for the whole project: Plot Studio's (app/cp_citation.py).
+    # One reference for the whole project: Plot Studio's (core/citation.py).
     return CitationPage(
         f"{cite.APP_NAME} {cite.APP_VERSION}  ·  {cite.AUTHOR}, {cite.AFFILIATION}",
         cite.INTRO + " The fields in capitals are placeholders until it is published.",

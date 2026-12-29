@@ -130,6 +130,9 @@ def _levels(s: Dict[str, Any]) -> str:
     words = {"auto": "automatic", "symmetric": "symmetric"}.get(mode, mode)
     if mode == "symmetric" and s.get("sym_mode") == "value" and s.get("sym_value") is not None:
         words += f" ±{_num(s.get('sym_value'))}"
+    elif s.get("tails"):
+        t = float(s.get("tails") or 0)
+        words += f", {_num(t)}th to {_num(100 - t)}th percentile"
     if s.get("level_mode") == "interval" and s.get("interval") not in (None, ""):
         return f"{words}, every {_num(s.get('interval'))}"
     if s.get("n_levels") is not None:

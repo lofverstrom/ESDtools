@@ -75,3 +75,21 @@ def test_plot_background_on_a_section():
     opts = {"section": dict(DEFAULT_OPTIONS["section"], figure_color="#0B0C0F")}
     fig = SR.build_figure({}, [d], 400, 300, opts=opts)
     assert mcolors.to_hex(fig.get_facecolor()) == "#0b0c0f"
+
+
+def test_a_log_axis_reads_in_plain_numbers():
+    """A log pressure axis: 1000, 100, 10 (not 10³, 10², 10¹), and every tick
+    the Figure tab lists numbered."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FixedLocator
+    fig, ax = plt.subplots()
+    ax.plot([1, 2], [1000, 1])
+    ax.set_yscale("log")
+    SR._plain_log_numbers(ax.yaxis)
+    ax.yaxis.set_major_locator(FixedLocator([1000, 500, 100, 10, 1]))
+    fig.canvas.draw()
+    labels = [t.get_text() for t in ax.get_yticklabels()]
+    plt.close(fig)
+    assert sorted(labels, key=float) == ["1", "10", "100", "500", "1000"], labels

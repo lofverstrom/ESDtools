@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from esdtools.ui import studio as studio_ui
@@ -637,6 +638,244 @@ class LinesPart:
                                     T.LABEL_SMALL, wrap=True))
         self.col.addWidget(card)
 
+    # -- error bars: another variable of the file (render/section_render._draw_error) --
+    #: How the error is given, and how it is drawn.
+    ERR_FROM = [("None", "none"), ("± error", "pm"), ("Low, high", "bounds")]
+    ERR_STYLES = [("Band", "band"), ("Bars", "bars"), ("Both", "both")]
+
+    def _build_error(self):
+        """Error bars: from another variable of the file (the same dimensions):
+        ± its values, or its low and high values; drawn as a shaded band,
+        bars with caps, or both, in the line's color unless chosen."""
+        C, T = self.C, self.T
+        card = self.err_card = C.Card("Error bars")
+        self.err_from = C.Segmented(self.ERR_FROM, "none", height=30, equal=False,
+                                    tips=["No error bars",
+                                          "± error: the line ± another variable's values "
+                                          "(an error, a standard deviation: temp_err, "
+                                          "temp_sd ...)",
+                                          "Low, high: two variables give the low and high "
+                                          "values (temp_lo, temp_hi; a range, "
+                                          "percentiles ...)"])
+        self.err_from.changed.connect(self._on_err_from)
+        self._row(card, "From", self.err_from)
+        self.err_var = C.combo([], "")
+        self.err_var.setToolTip("The variable giving the error: the line goes ± its values")
+        self.err_var.currentIndexChanged.connect(
+            lambda _i: self._set("err_var", self.err_var.currentData() or ""))
+        self.err_var_row = self._row(card, "Error (±)", self.err_var)
+        self.err_lo = C.combo([], "")
+        self.err_lo.setToolTip("The variable giving the low values")
+        self.err_lo.currentIndexChanged.connect(
+            lambda _i: self._set("err_lo", self.err_lo.currentData() or ""))
+        self.err_hi = C.combo([], "")
+        self.err_hi.setToolTip("The variable giving the high values")
+        self.err_hi.currentIndexChanged.connect(
+            lambda _i: self._set("err_hi", self.err_hi.currentData() or ""))
+        self.err_bounds_rows = [self._row(card, "Low", self.err_lo),
+                                self._row(card, "High", self.err_hi)]
+        self.err_style = C.Segmented(self.ERR_STYLES, "band", height=30, equal=False,
+                                     tips=["A shaded band between the low and high values",
+                                           "A bar at each value, with caps",
+                                           "The band and the bars"])
+        self.err_style.changed.connect(lambda v: self._set("err_style", v))
+        self.err_look_rows = [self._row(card, "Show as", self.err_style)]
+        self.err_swatch = self._swatch()
+        self.err_swatch.setToolTip("The error bars' color (Automatic: the line's)")
+        self.err_swatch.clicked.connect(
+            lambda: self._pick("err_color", "Error bars", allow_none=False, allow_auto=True))
+        self.err_alpha = C.FloatField(0.25, 0.02, 1.0, decimals=2, width=72)
+        self.err_alpha.setToolTip("How solid the shaded band is (1: solid)")
+        self.err_alpha.valueEdited.connect(lambda v: self._set("err_alpha", round(v, 2)))
+        self.err_caps = C.FloatField(3.0, 0.0, 12.0, decimals=1, suffix=" pt", width=72)
+        self.err_caps.setToolTip("How wide the bars' caps are (0: none)")
+        self.err_caps.valueEdited.connect(lambda v: self._set("err_capsize", round(v, 1)))
+        self.err_look_rows.append(self._row(card, "Color", self.err_swatch))
+        sizes = QWidget()
+        line = QHBoxLayout(sizes)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(6)
+        for text, w in (("Band opacity", self.err_alpha), ("Caps", self.err_caps)):
+            line.addWidget(C.label(text, T.LABEL_SMALL))
+            line.addWidget(w, 0)
+        line.addStretch(1)
+        self.err_look_rows.append(self._row(card, "Look", sizes))
+        self.err_note = C.label("", T.LABEL_SMALL, wrap=True)
+        card.body.addWidget(self.err_note)
+        self.col.addWidget(card)
+
+    # -- trend and y axis (core/line_extras.py; render/section_render.trend_of) -----
+    def _build_trend(self):
+        """Trend & y axis: which axis the line is read on (Right: a second axis
+        of its own), and a straight-line trend over all of it or a span."""
+        C, T = self.C, self.T
+        card = self.trend_card = C.Card("Trend & y axis")
+        self.y_axis = C.Segmented([("Left", "left"), ("Right", "right")], "left", height=30,
+                                  equal=False,
+                                  tips=["Read on the left axis, with the other lines",
+                                        "Read on a second axis on the right: for a line in "
+                                        "other units or of another size"])
+        self.y_axis.changed.connect(lambda v: self._set("y_axis", v))
+        self._row(card, "Y axis", self.y_axis)
+        self.trend_mode = C.Segmented([("Off", "off"), ("Straight line", "linear")], "off",
+                                      height=30, equal=False,
+                                      tips=["No trend line",
+                                            "The straight line that fits the values best "
+                                            "(least squares), dashed in the line's color"])
+        self.trend_mode.changed.connect(lambda v: self._set("trend", v))
+        self._row(card, "Trend", self.trend_mode)
+        span = QWidget()
+        line = QHBoxLayout(span)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(6)
+        self.trend_from = self._edit("first")
+        self.trend_to = self._edit("last")
+        for key, box, tip in (("trend_from", self.trend_from,
+                               "From: a year (1979), a month (1979-01) or a day; empty: "
+                               "from the first value"),
+                              ("trend_to", self.trend_to,
+                               "To: a year, month or day (counted whole: 2023 is to the "
+                               "end of 2023); empty: to the last value")):
+            box.setToolTip(tip)
+            box.setFixedWidth(96)
+            box.editingFinished.connect(lambda k=key, b=box: self._set_trend_span(k, b))
+        line.addWidget(C.label("From", T.LABEL_SMALL))
+        line.addWidget(self.trend_from)
+        line.addWidget(C.label("to", T.LABEL_SMALL))
+        line.addWidget(self.trend_to)
+        line.addStretch(1)
+        self.trend_rows = [self._row(card, "Over", span)]
+        from esdtools.ui.widgets import Switch
+        self.trend_legend = Switch(True)
+        self.trend_legend.setToolTip("The slope after the line's name in the legend: "
+                                     "(trend +0.19 °C per decade)")
+        self.trend_legend.toggled.connect(lambda on: self._set("trend_legend", bool(on)))
+        self.trend_rows.append(self._row(card, "In the legend", self.trend_legend,
+                                         stretch=False))
+        self.trend_note = C.label("", T.LABEL_SMALL, wrap=True)
+        self.trend_note.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        card.body.addWidget(self.trend_note)
+        self.col.addWidget(card)
+
+    def _set_trend_span(self, key: str, box) -> None:
+        from esdtools.core import line_extras as LE
+        text = box.text().strip()
+        d = getattr(self, "data", None)
+        time = self._time_axis(d)
+        if text and LE.when(text, time) is None:
+            self.trend_note.setText(f"“{text}” isn't a date: type a year (1979), a month "
+                                    "(1979-01) or a day (1979-01-15)." if time else
+                                    f"“{text}” isn't a number.")
+            return
+        self._set(key, text)
+
+    @staticmethod
+    def _time_axis(d):
+        from esdtools.render.section_render import _value_axis
+        try:
+            xa = _value_axis(d)[0] if d is not None else None
+        except Exception:                      # noqa: BLE001 - (no data yet)
+            xa = None
+        from esdtools.core import line_extras as LE
+        return LE.axis_time(xa) if xa is not None else True
+
+    def _sync_trend(self, s: Dict[str, Any]) -> None:
+        if "trend_card" not in self.__dict__:
+            return
+        from esdtools.core import line_extras as LE
+        from esdtools.render.section_render import _value_axis, trend_of, trend_words
+        d = getattr(self, "data", None)
+        self.y_axis.set_value("right" if s.get("y_axis") == "right" else "left")
+        mode = "linear" if s.get("trend") == "linear" else "off"
+        self.trend_mode.set_value(mode)
+        for box, key in ((self.trend_from, "trend_from"), (self.trend_to, "trend_to")):
+            if not box.hasFocus():
+                box.setText(str(s.get(key) or ""))
+        self.trend_legend.setChecked(bool(s.get("trend_legend", True)))
+        for w in self.trend_rows:
+            w.setVisible(mode != "off")
+        note = ""
+        try:
+            profile = d is not None and _value_axis(d)[0] is None
+        except Exception:                      # noqa: BLE001
+            profile = False
+        if profile:
+            note = "A profile (values across): no trend or second axis."
+        elif mode != "off" and d is not None:
+            dd = _with(d, s)                    # (the card's settings, not the last drawn)
+            t = trend_of(dd)
+            if t is None:
+                note = "Too few values for a trend there (at least 3)."
+            else:
+                note = (f"Trend: {trend_words(dd)} ({LE.period_words(t, self._time_axis(d))},"
+                        f" {t.n} values).")
+        self.trend_note.setText(note)
+        self.trend_note.setVisible(bool(note))
+
+    def _on_err_from(self, mode: str) -> None:
+        """None, ± a variable or Low and high: chosen, with the variables a
+        name suggests (temp_err; temp_lo and temp_hi) when none is chosen yet."""
+        from esdtools.render import layer_data as LD
+        changes = {"err_mode": mode}
+        cands = list(getattr(getattr(self, "data", None), "err_candidates", []) or [])
+        guess = LD.guess_error(self.layer.variable or "", cands)
+        if mode == "pm" and not self.s.get("err_var"):
+            changes["err_var"] = guess.get("err_var") or (cands[0] if cands else "")
+        if mode == "bounds" and not (self.s.get("err_lo") and self.s.get("err_hi")):
+            changes["err_lo"] = guess.get("err_lo") or (cands[0] if cands else "")
+            changes["err_hi"] = guess.get("err_hi") or (cands[1] if len(cands) > 1 else "")
+        self._set_many(**changes)
+
+    def _fill_err_combo(self, box, chosen: str, cands) -> None:
+        names = list(cands)
+        if chosen and chosen not in names:
+            names.insert(0, chosen)            # (kept, though not in the file now)
+        blocked = box.blockSignals(True)
+        box.clear()
+        if not names:
+            box.addItem("(no other variable of the same shape)", "")
+        for n in names:
+            box.addItem(n, n)
+        i = box.findData(chosen)
+        box.setCurrentIndex(i if i >= 0 else 0)
+        box.blockSignals(blocked)
+
+    def _sync_error(self, s: Dict[str, Any]) -> None:
+        if "err_card" not in self.__dict__:
+            return
+        mode = s.get("err_mode") if s.get("err_mode") in ("pm", "bounds") else "none"
+        self.err_from.set_value(mode)
+        d = getattr(self, "data", None)
+        cands = list(getattr(d, "err_candidates", []) or [])
+        self._fill_err_combo(self.err_var, s.get("err_var") or "", cands)
+        self._fill_err_combo(self.err_lo, s.get("err_lo") or "", cands)
+        self._fill_err_combo(self.err_hi, s.get("err_hi") or "", cands)
+        self.err_var_row.setVisible(mode == "pm")
+        for w in self.err_bounds_rows:
+            w.setVisible(mode == "bounds")
+        for w in self.err_look_rows:
+            w.setVisible(mode != "none")
+        style = s.get("err_style") if s.get("err_style") in ("bars", "band", "both") else "band"
+        self.err_style.set_value(style)
+        self.err_swatch.set_color(s.get("err_color") or s.get("color") or "#1B2638")
+        self.err_alpha.set_value(float(s.get("err_alpha", 0.25)))
+        self.err_alpha.setEnabled(style != "bars")
+        self.err_caps.set_value(float(s.get("err_capsize", 3.0)))
+        self.err_caps.setEnabled(style != "band")
+        note = ""
+        if mode != "none":
+            if getattr(d, "err_note", ""):
+                note = f"No error bars: {d.err_note}."
+            elif mode == "pm":
+                note = ("± the variable's values, as the file has them (an anomaly or a units "
+                        "offset moves the line, not how far its error reaches).")
+            else:
+                note = "From the low values to the high ones, as the line is taken."
+        elif not cands:
+            note = "Error bars need another variable of the same shape in the file."
+        self.err_note.setText(note)
+        self.err_note.setVisible(bool(note))
+
     def _on_series(self, key: str) -> None:
         # The marker's shape is kept (marker_shape) while a line is shown alone.
         shape = self.s.get("marker_shape") or self.s.get("marker") or "o"
@@ -800,6 +1039,18 @@ class LinesPart:
             w.setEnabled(series != "markers")
         for w in self.marker_rows:
             w.setEnabled(series != "line")
+        self._sync_error(s)
+        self._sync_trend(s)
+
+
+def _with(d, s):
+    """A copy of layer data `d` with the panel's settings `s` (shown before
+    it is drawn again)."""
+    import copy as _copy
+    out = _copy.copy(d)
+    out.settings = dict(d.settings, **{k: s.get(k) for k in
+                                       ("trend", "trend_from", "trend_to")})
+    return out
 
 
 def _spot_words(p, on_map: bool):

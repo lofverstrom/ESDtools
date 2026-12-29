@@ -9,6 +9,21 @@ from esdtools.core import data_model as dm
 from esdtools.tools.map_workspace.workspace import _menu_qss
 
 
+def load_menu(parent, open_slot):
+    """The Load menu: a plot file, or an example (the gallery)."""
+    from PySide6.QtWidgets import QMenu
+    menu = QMenu(parent)
+    menu.setStyleSheet(_menu_qss())
+    menu.setToolTipsVisible(True)
+    act = menu.addAction("A plot file…")
+    act.setToolTip("A Plot Studio plot (.pstudio), or a Python script or notebook")
+    act.triggered.connect(lambda _=False: open_slot(""))
+    act = menu.addAction("An example…")
+    act.setToolTip("Start from one of the example plots: pick it by its picture")
+    act.triggered.connect(lambda _=False: open_slot("example"))
+    return menu
+
+
 def export_menu(parent, save_slot, page=None):
     """The Export menu: the whole plot as a .pstudio file or a Python script;
     and, from a map workspace `page`, the map's own code."""
@@ -34,14 +49,23 @@ def export_menu(parent, save_slot, page=None):
         act = menu.addAction("A caption for the figure…")
         act.setToolTip("What the figure shows, in sentences to paste under it: each "
                        "layer's data, file and time, what was done to it, what the "
-                       "significance dots mean, the projection and the citation")
-        act.triggered.connect(lambda _=False: page.show_caption())
+                       "significance dots mean, the projection and the citation (the "
+                       "Caption box on the Map tab)")
+        act.triggered.connect(lambda _=False: (page.go_to_caption()
+                                               if hasattr(page, "go_to_caption")
+                                               else page.show_caption()))
     if page is not None and hasattr(page, "show_alt_text"):
         act = menu.addAction("Alt text for the figure…")
         act.setToolTip("A short description of the figure for readers who can't see it "
                        "(what it shows, where the extremes are, the area mean), and a "
                        "longer one, to paste where a journal or a page asks for alt text")
         act.triggered.connect(lambda _=False: page.show_alt_text())
+    if page is not None and hasattr(page, "check_figure"):
+        act = menu.addAction("Check the figure…")
+        act.setToolTip("Look the figure over as it will print: text too small to read, a "
+                       "colorbar without units, rainbow or red-green colors, a legend over "
+                       "the data, text cut off")
+        act.triggered.connect(lambda _=False: page.check_figure())
     if page is not None:
         menu.addSeparator()
         head = menu.addAction("The map on its own (no data)")

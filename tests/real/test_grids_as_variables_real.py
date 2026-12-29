@@ -15,7 +15,8 @@ xr = pytest.importorskip("xarray")
 from esdtools.core import data_model as dm  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SAMPLE = os.path.join(HERE, "..", "..", "sample_data", "GrIS")
+DATA = os.path.join(HERE, "..", "..", "examples", "data")
+GREENLAND = (("edge_GrIS_4km.nc", "GrIS_edge"), ("GrIS_CISM_input_4km.v3.nc", "thk"))
 
 
 def _grid(ny=24, nx=16):
@@ -89,11 +90,13 @@ def test_degrees_on_the_dimensions_left_alone(tmp_path):
     assert geo == {} and "lat2d" in out.data_vars
 
 
-@pytest.mark.skipif(not os.path.isdir(SAMPLE), reason="no sample_data/GrIS")
+@pytest.mark.skipif(not any(os.path.exists(os.path.join(DATA, f)) for f, _ in GREENLAND),
+                    reason="no Greenland files (edge_GrIS_4km.nc, GrIS_CISM_input_4km.v3.nc) "
+                           "in examples/data")
 def test_the_greenland_sample_files():
     store = dm.DatasetStore()
-    for f, name in (("edge_GrIS_4km.nc", "GrIS_edge"), ("GrIS_CISM_input_4km.v3.nc", "thk")):
-        path = os.path.join(SAMPLE, f)
+    for f, name in GREENLAND:
+        path = os.path.join(DATA, f)
         if not os.path.exists(path):
             continue
         var = store.open(path).variables[name]
@@ -122,11 +125,11 @@ def test_mesh_lat_lon_variables(tmp_path):
     assert problems == [] and out[0].z.shape == out[0].lat.shape == (n,)
 
 
-@pytest.mark.skipif(not os.path.exists(os.path.join(SAMPLE, "..", "ne30pg3_PHIS.nc")),
-                    reason="no sample_data/ne30pg3_PHIS.nc")
+@pytest.mark.skipif(not os.path.exists(os.path.join(DATA, "ne30pg3_PHIS.nc")),
+                    reason="no examples/data/ne30pg3_PHIS.nc")
 def test_the_cubed_sphere_sample_file():
     from esdtools.render import layer_data as LD
-    path = os.path.join(SAMPLE, "..", "ne30pg3_PHIS.nc")
+    path = os.path.join(DATA, "ne30pg3_PHIS.nc")
     store = dm.DatasetStore()
     store.open(path)                           # (prepare_layers reads open files only)
     out, problems = LD.prepare_layers([dm.LayerSpec(path=path, variable="PHIS")], store)

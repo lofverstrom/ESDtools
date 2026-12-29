@@ -376,8 +376,12 @@ class PointSeriesDialog(QDialog):
         self.series = s
         self.copy_btn.setEnabled(True)
         self.copy_btn.setText("Copy as CSV")
-        self.heading.setText(f"{s.name} at {PS.where_words(s.lon, s.lat)}  ·  grid point "
-                             f"[{', '.join(str(i) for i in s.index)}]")
+        if getattr(s, "place", ""):
+            self.heading.setText(f"{s.name} at {s.place} ({PS.where_words(s.lon, s.lat)})"
+                                 f"  ·  station {int(s.index[0]) + 1}")
+        else:
+            self.heading.setText(f"{s.name} at {PS.where_words(s.lon, s.lat)}  ·  grid point "
+                                 f"[{', '.join(str(i) for i in s.index)}]")
         self.sentence.setText(s.summary())
         self._show_returns(s)
         self._hold_heights()

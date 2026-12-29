@@ -42,3 +42,22 @@ def store():
         s.close_all()
     except Exception:                          # noqa: BLE001
         pass
+
+
+@pytest.fixture(autouse=True)
+def _defaults_kept():
+    """Each test's Plot page tabs change the defaults they show (render/
+    defaults.DEFAULTS): put back after every test, so none leaks into the
+    next (a colormap changed by one test showing as a change in another)."""
+    import copy
+    try:
+        from esdtools.render.defaults import DEFAULTS
+    except Exception:                          # noqa: BLE001 - (no matplotlib)
+        yield
+        return
+    kept = copy.deepcopy(DEFAULTS)
+    try:
+        yield
+    finally:
+        DEFAULTS.clear()
+        DEFAULTS.update(kept)

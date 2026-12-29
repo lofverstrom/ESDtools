@@ -62,7 +62,7 @@ class LayerEditor(DataFilePart, VariablePart, ViewPart, TimeLevelPart, QWidget):
     #: "Sync time" was switched (on: take the other synced layers' timestep).
     syncToggled = Signal(bool)
     #: "Load plot…": load a saved plot (the window does it).
-    openStateRequested = Signal(str)       # "pstudio" or "py"
+    openStateRequested = Signal(str)       # "pstudio", "py", "" (either) or "example"
     #: Send this layer's data to Climate Analysis.
     analyseRequested = Signal()
     #: "Copy pre-processing…": take another layer's Pre-process steps (the
@@ -156,10 +156,19 @@ class LayerEditor(DataFilePart, VariablePart, ViewPart, TimeLevelPart, QWidget):
         self.remove_btn.setToolTip("Delete this layer. You'll be asked to confirm.")
         self.remove_btn.clicked.connect(lambda: self.removeRequested.emit())
         lay.addWidget(self.remove_btn)
-        open_btn = GhostButton("Load plot", "folder")
-        open_btn.setToolTip("Load a saved plot, a Plot Studio plot (.pstudio) or a Python "
-                            "script exported from Plot Studio: its layers, map and figure")
-        open_btn.clicked.connect(lambda: self.openStateRequested.emit(""))
+        from PySide6.QtWidgets import QMenu
+        open_btn = GhostButton("Load plot ▾", "folder")
+        open_btn.setToolTip("Load a saved plot (a Plot Studio plot, .pstudio, or a Python "
+                            "script exported from Plot Studio: its layers, map and figure), "
+                            "or start from an example")
+        open_btn.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0px; }")
+        menu = QMenu(open_btn)
+        menu.setToolTipsVisible(True)
+        menu.addAction("A plot file…", lambda: self.openStateRequested.emit(""))
+        act = menu.addAction("An example…", lambda: self.openStateRequested.emit("example"))
+        act.setToolTip("Start from one of the example plots: pick it by its picture")
+        open_btn.setMenu(menu)
+        self.open_btn = open_btn
         lay.addWidget(open_btn)
         self.copy_steps_btn = GhostButton("Copy pre-processing", "sliders")
         self.copy_steps_btn.setToolTip(
@@ -301,8 +310,15 @@ class LayerEditor(DataFilePart, VariablePart, ViewPart, TimeLevelPart, QWidget):
         #: The other layers (dm.LayerSpec), set by the window; None: none known.
         self.others_source = None
         from_layer.setEnabled(False)
+        # Find files: in a folder, by what the files hold (find_files_dialog.py).
+        find = GhostButton("Find files", "search")
+        find.setToolTip("Find netCDF files in a folder by what they hold (the variable, "
+                        "monthly or daily, the experiment, the model), not by their names")
+        find.clicked.connect(self._find_files)
+        self.find_btn = find
         row.addWidget(from_layer, 0, Qt.AlignRight)
         row.addWidget(web, 0, Qt.AlignRight)
+        row.addWidget(find, 0, Qt.AlignRight)
         row.addWidget(browse, 0, Qt.AlignRight)
         left.addLayout(row)
         self._tab = PathTabCompleter(self.path_edit, self._show_completions)
@@ -423,6 +439,7 @@ class LayerEditor(DataFilePart, VariablePart, ViewPart, TimeLevelPart, QWidget):
         from esdtools.ui.data_check_panel import DataCheckPanel
         self.check_panel = DataCheckPanel()
         self.check_panel.fixRequested.connect(self._apply_check_fix)
+        self.check_panel.fixAllRequested.connect(self._apply_check_fixes)
         col.addWidget(self.check_panel)
         self._check_for = None
         col.addWidget(divider())

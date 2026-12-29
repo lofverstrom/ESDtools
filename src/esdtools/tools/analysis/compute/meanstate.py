@@ -17,8 +17,8 @@ deviation of the same group (standardized).
 
 Statistics: a statistic over time (a map), over the area (a series), along
 longitude (time × latitude), along latitude (time × longitude) or over
-everything (one number); area-weighted with cos(latitude) where latitude is
-averaged over; for one season only, if asked.
+everything (one number); area-weighted (each row by its latitude band's area)
+where latitude is averaged over; for one season only, if asked.
 
 The numpy cores take (steps × space) arrays; `run_*` take xarray DataArrays
 and give back an xarray Dataset and a FieldsResult for the Results page.
@@ -73,22 +73,9 @@ class ClimatologyOptions:
 
 
 def monthly_means(values: np.ndarray, cal: F.Calendar):
-    """{(year, month): the mean of that month's steps} (as stored for monthly data)."""
-    out: Dict[Tuple[int, int], np.ndarray] = {}
-    keys = list(zip(cal.years.tolist(), cal.months.tolist(), strict=True))
-    for key in sorted(set(keys)):
-        rows = np.asarray([k == key for k in keys])
-        with np.errstate(invalid="ignore"), F._quiet_nan():
-            out[key] = np.nanmean(values[rows], axis=0) if rows.sum() > 1 else values[rows][0]
-    return out
-
-
-def _weighted_mean(stack: List[np.ndarray], weights: List[float]) -> np.ndarray:
-    x = np.stack(stack)
-    w = np.asarray(weights, dtype=float).reshape((-1,) + (1,) * (x.ndim - 1))
-    ok = np.isfinite(x)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(ok, x * w, 0.0).sum(axis=0) / np.where(ok, w, 0.0).sum(axis=0)
+    """{(year, month): the mean of that month's steps} (fields.month_means)."""
+    keys, means = F.month_means(values, cal)
+    return dict(zip(keys, means, strict=True))
 
 
 def climatology(values: np.ndarray, cal: F.Calendar, opts: ClimatologyOptions
@@ -131,24 +118,21 @@ def climatology(values: np.ndarray, cal: F.Calendar, opts: ClimatologyOptions
             notes.append("no data for " + ", ".join(missing))
         return np.stack(out), labels, "month", counts, notes
 
+    keys = list(mm)
+    monthly = np.stack([mm[k] for k in keys])
+    # Months weighted by their length in the file's calendar (or all alike).
+    lengths = [cal.days_of(y, m) if opts.weights else 1.0 for y, m in keys]
     if opts.period == "seasonal":
-        groups = {name: {} for name in F.SEASON_MONTHS}
-        for (y, m), v in mm.items():
-            for name, months in F.SEASON_MONTHS.items():
-                if m in months:
-                    sy = y + 1 if (name == "DJF" and m == 12) else y
-                    groups[name].setdefault(sy, []).append((m, y, v))
         out, labels, counts = [], [], []
         dropped = 0
-        for name, years in groups.items():
-            means = []
-            for sy, parts in sorted(years.items()):
-                if opts.complete and len(parts) < 3:
-                    dropped += 1
-                    continue
-                w = [F.month_days(y, m) if opts.weights else 1.0 for m, y, _v in parts]
-                means.append(_weighted_mean([v for _m, _y, v in parts], w))
-            out.append(stat_of(means) if means else np.full(space, np.nan))
+        for name in F.SEASON_MONTHS:
+            groups = [F.season_year(y, m, name) if F.SEASON_OF[m] == name else None
+                      for y, m in keys]
+            every = len({g for g in groups if g is not None})
+            _years, means, _n = F.group_means(monthly, groups, lengths,
+                                              need=3 if opts.complete else None)
+            dropped += every - len(means)
+            out.append(stat_of(list(means)) if len(means) else np.full(space, np.nan))
             labels.append(name)
             counts.append(len(means))
         if dropped:
@@ -156,16 +140,10 @@ def climatology(values: np.ndarray, cal: F.Calendar, opts: ClimatologyOptions
         return np.stack(out), labels, "season", counts, notes
 
     # annual
-    years: Dict[int, List[Tuple[int, np.ndarray]]] = {}
-    for (y, m), v in mm.items():
-        years.setdefault(y, []).append((m, v))
-    means, dropped = [], 0
-    for y, parts in sorted(years.items()):
-        if opts.complete and len(parts) < 12:
-            dropped += 1
-            continue
-        w = [F.month_days(y, m) if opts.weights else 1.0 for m, _v in parts]
-        means.append(_weighted_mean([v for _m, v in parts], w))
+    every = len({y for y, _m in keys})
+    _years, means, _n = F.group_means(monthly, [y for y, _m in keys], lengths,
+                                      need=12 if opts.complete else None)
+    means, dropped = list(means), every - len(means)
     if not means:
         raise ValueError("no complete year in the time span (switch off “Only "
                          "complete seasons / years” to use the parts there are)")
@@ -192,16 +170,18 @@ class AnomalyOptions:
 
 
 def _group_anomaly(values: np.ndarray, groups: Optional[np.ndarray], standardize: bool):
-    out = np.array(values, dtype=float, copy=True)
+    """Each step's departure from the mean of its group (its month, its day
+    of the year, or all steps), divided by the group's standard deviation if
+    asked (fields.grouped: xarray's groupby)."""
+    values = np.asarray(values, dtype=float)
     keys = np.zeros(values.shape[0], dtype=int) if groups is None else np.asarray(groups)
-    with np.errstate(invalid="ignore", divide="ignore"), F._quiet_nan():
-        for k in np.unique(keys):
-            rows = keys == k
-            out[rows] -= np.nanmean(values[rows], axis=0)
-            if standardize:
-                sd = np.nanstd(values[rows], axis=0, ddof=1) if rows.sum() > 1 else \
-                    np.full(values.shape[1:], np.nan)
-                out[rows] /= np.where(sd > 0, sd, np.nan)
+    labels, mean = F.grouped(values, keys)
+    row = np.searchsorted(labels, keys)                 # each step's group
+    out = values - mean[row]
+    if standardize:
+        _l, sd = F.grouped(values, keys, "std", ddof=1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out = out / np.where(sd > 0, sd, np.nan)[row]
     return out
 
 
@@ -408,8 +388,7 @@ def run_climatology(da, time_dim: str, opts: ClimatologyOptions, var_name: str =
 def _day_label(doy: int) -> str:
     """Day 46 → "Feb 15" (a year of 365 days)."""
     left = int(doy)
-    for m in range(1, 13):
-        n = F.month_days(2001, m)
+    for m, n in enumerate((31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), start=1):
         if left <= n:
             return f"{F.MONTH_NAMES[m - 1]} {left}"
         left -= n

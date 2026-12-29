@@ -6,7 +6,7 @@ Time series, and trends & detrending (no Qt).
 Time series: the field's (cos-latitude weighted) mean over its region at each
 step; as stored, or as monthly, seasonal or annual means (from monthly means
 weighted by the length of the month; seasons and years only when complete; a
-DJF takes the December before); one season only, if asked; and a centred
+DJF takes the December before and is labelled with its year, as xarray does); one season only, if asked; and a centred
 running mean.
 
 Trends, at every point (or of a series), against time in years:
@@ -105,57 +105,35 @@ def resample(series: np.ndarray, cal: Optional[F.Calendar], opts: SeriesOptions
             labels = [t for t, k in zip(labels, keep, strict=True) if k]
             dates = [t for t, k in zip(dates, keep, strict=True) if k] if dates else []
         return vals, labels, dates
-    mm = _monthly(series, cal)
+    keys, monthly = F.month_means(np.asarray(series, dtype=float)[:, None], cal)
+    monthly = monthly[:, 0]
+    lengths = [cal.days_of(y, m) for y, m in keys]
     if opts.resample == "annual" and not season:
-        out, labels, dates = [], [], []
-        years = sorted({y for y, _m in mm})
-        for y in years:
-            parts = [(m, mm[(y, m)]) for m in range(1, 13) if (y, m) in mm]
-            if len(parts) < 12:
-                continue
-            w = [F.month_days(y, m) for m, _v in parts]
-            out.append(_wmean([v for _m, v in parts], w))
-            labels.append(f"{y:04d}")
-            dates.append(f"{y:04d}-07-01")
-        return np.array(out), labels, dates
+        # Each year: its 12 months weighted by their length in the file's calendar.
+        years, out, _n = F.group_means(monthly, [y for y, _m in keys], lengths, need=12)
+        return (np.asarray(out, dtype=float), [f"{y:04d}" for y in years],
+                [f"{y:04d}-07-01" for y in years])
     # seasons: every season in turn, or one season (also "annual" with a season)
     names = [season] if season else list(F.SEASON_MONTHS)
-    rows = []
-    for (y, m) in mm:
-        for name in names:
-            months = F.SEASON_MONTHS[name]
-            if m in months:
-                sy = y + 1 if (name == "DJF" and m == 12) else y
-                rows.append((sy, list(F.SEASON_MONTHS).index(name), name))
-    out, labels, dates = [], [], []
-    for sy, si, name in sorted(set(rows)):
-        months = F.SEASON_MONTHS[name]
-        parts = []
-        for m in months:
-            y = sy - 1 if (name == "DJF" and m == 12) else sy
-            if (y, m) in mm:
-                parts.append((y, m, mm[(y, m)]))
-        if len(parts) < 3:
-            continue
-        out.append(_wmean([v for _y, _m, v in parts], [F.month_days(y, m) for y, m, _v in parts]))
-        labels.append(f"{sy:04d} {name}")
-        mid = months[1]
-        dates.append(f"{sy:04d}-{mid:02d}-15")
-    return np.array(out), labels, dates
+    # In time order: a year's DJF (its December) after its SON.
+    order = ["MAM", "JJA", "SON", "DJF"]
+    groups = []
+    for y, m in keys:
+        name = F.SEASON_OF[m]
+        groups.append((F.season_year(y, m, name), order.index(name), name)
+                      if name in names else None)
+    seasons, out, _n = F.group_means(monthly, groups, lengths, need=3)
+    labels = [f"{sy:04d} {name}" for sy, _si, name in seasons]
+    # The middle month's 15th (DJF 2000: 2001-01-15).
+    dates = [f"{sy + (name == 'DJF'):04d}-{F.SEASON_MONTHS[name][1]:02d}-15"
+             for sy, _si, name in seasons]
+    return np.asarray(out, dtype=float), labels, dates
 
 
 def _monthly(series, cal) -> Dict[Tuple[int, int], float]:
-    out: Dict[Tuple[int, int], List[float]] = {}
-    for v, y, m in zip(np.asarray(series, dtype=float), cal.years, cal.months, strict=True):
-        out.setdefault((int(y), int(m)), []).append(v)
-    with np.errstate(invalid="ignore"), F._quiet_nan():
-        return {k: float(np.nanmean(v)) for k, v in out.items()}
-
-
-def _wmean(values, weights) -> float:
-    v, w = np.asarray(values, dtype=float), np.asarray(weights, dtype=float)
-    ok = np.isfinite(v)
-    return float((v[ok] * w[ok]).sum() / w[ok].sum()) if ok.any() else float("nan")
+    """{(year, month): the mean of its steps} (fields.month_means)."""
+    keys, means = F.month_means(np.asarray(series, dtype=float)[:, None], cal)
+    return {k: float(v) for k, v in zip(keys, means[:, 0], strict=True)}
 
 
 # ===========================================================================
@@ -335,7 +313,7 @@ def year_fraction(cal: Optional[F.Calendar], n: int) -> Tuple[np.ndarray, str]:
     """The steps' times in years (and a note when the dates aren't known)."""
     if cal is None:
         return np.arange(n, dtype=float), "the dates aren't known: one step counted as a year"
-    return cal.years + (cal.months - 1) / 12.0 + (cal.days - 1) / 365.25, ""
+    return cal.decimal_years, ""
 
 
 # ===========================================================================

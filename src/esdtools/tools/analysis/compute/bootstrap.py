@@ -330,7 +330,7 @@ def run(da, time_dim: str, opts: BootstrapOptions, var_name: str = "", lat_name:
     if opts.statistic == "trend":
         cal = F.calendar_of(tvals[steps]) if tvals is not None else None
         if cal is not None:
-            years = cal.years + (cal.months - 1) / 12.0 + (cal.days - 1) / 365.25
+            years = cal.decimal_years
             t = (years - years[0]) / 10.0                    # decades
             per = " per decade"
         else:

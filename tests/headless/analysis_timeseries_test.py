@@ -75,14 +75,18 @@ def main():
     # Trends: least squares and Theil–Sen, the detrended data too.
     res = run("trends", {"method": "ols", "per": "year", "output": "both"}, "Trend")
     tr = res.data["tas_trend"].values
-    tt = 2000 + np.repeat(np.arange(3), 12) + (np.tile(np.arange(1, 13), 3) - 1) / 12 \
-        + 14 / 365.25
+    # Each step (the 15th of its month) as a decimal year: the share of its year gone.
+    dates = np.array([f"{y}-{m:02d}-15" for y in range(2000, 2003) for m in range(1, 13)],
+                     dtype="datetime64[D]")
+    start = dates.astype("datetime64[Y]").astype("datetime64[D]")
+    length = (dates.astype("datetime64[Y]") + np.timedelta64(1, "Y")).astype("datetime64[D]") - start
+    tt = 2000 + np.repeat(np.arange(3), 12) + (dates - start).astype(float) / length.astype(float)
     yy = 10.0 * np.repeat(np.arange(3), 12) + np.tile(np.arange(1, 13), 3)
     want = np.polyfit(tt, yy, 1)[0]
     assert tr.shape == (2, 3) and np.allclose(tr, want, rtol=1e-6), (tr, want)
     det = res.data["tas_detrended"].values
     assert det.shape == (36, 2, 3)
-    assert abs(np.polyfit(np.arange(36), det[:, 0, 0], 1)[0]) < 1e-6
+    assert abs(np.polyfit(tt, det[:, 0, 0], 1)[0]) < 1e-6        # no trend left in time
     assert res.main == "tas_trend" and preview.result_plots(res) == 4
     res = run("trends", {"method": "theilsen", "per": "decade", "output": "trend"}, "Sen")
     assert np.all(res.data["tas_trend"].values > 50)

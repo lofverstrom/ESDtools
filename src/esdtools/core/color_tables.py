@@ -70,8 +70,8 @@ def _is_num(tok: str) -> bool:
 
 
 def _hex(r: float, g: float, b: float) -> str:
-    return "#{:02X}{:02X}{:02X}".format(*(int(round(max(0.0, min(1.0, c)) * 255))
-                                          for c in (r, g, b)))
+    from esdtools.core.color_math import rgb_to_hex
+    return rgb_to_hex((r, g, b))
 
 
 def _one_token_color(tok: str, hsv: bool) -> Optional[str]:

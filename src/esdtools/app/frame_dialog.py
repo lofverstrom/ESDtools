@@ -5,7 +5,7 @@ Where and how the time bar's "Save frames" saves each frame: folder, name
 pattern (with a live example), format, width and resolution, and the look of
 the file as Save figure has it: background, margins, what is saved and, in a
 PDF or SVG, the shaded fields as vectors or one image. Styled like the Plot
-page. The choices are kept with the preferences (app_settings.py).
+page. The choices are kept with the preferences (core/settings.py).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout,
 )
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.ui import studio as studio_ui
 from esdtools.core import timeline
 

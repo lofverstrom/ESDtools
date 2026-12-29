@@ -124,9 +124,17 @@ def entries(layers: Sequence[Any], opts: Optional[Dict[str, Any]] = None
     out = []
     for d in layers:
         s = getattr(d, "settings", {}) or {}
+        if s.get("_ghost"):
+            continue                        # (Swipe compare's other side: render/swipe.py)
         label = str(s.get("legend_label") or "").strip()
         if not label and lines_by_name and getattr(d, "kind", "") == "line":
             label = str(getattr(d, "name", "") or "")
+        if label and s.get("trend") == "linear" and s.get("trend_legend", True):
+            # The line's trend, said after its name (core/line_extras).
+            from esdtools.render.section_render import trend_words
+            words = trend_words(d)
+            if words:
+                label = f"{label} (trend {words})"
         if label:
             out.append((d, label, "main"))
         hl = str(s.get("hl_legend_label") or "").strip()

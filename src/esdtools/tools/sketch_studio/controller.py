@@ -58,23 +58,13 @@ PRESETS = (
 
 def simplify(pts: List[Tuple[float, float]], tol: float) -> List[Tuple[float, float]]:
     """Fewer points along the same line, none further than `tol` from it
-    (Douglas, D. H. and T. K. Peucker, 1973, Cartographica 10, 112–122)."""
+    (Douglas, D. H. and T. K. Peucker, 1973, Cartographica 10, 112–122).
+    Borrowed: shapely's simplify (preserve_topology=False: Douglas–Peucker)."""
     if len(pts) < 3:
         return list(pts)
-    keep = [False] * len(pts)
-    keep[0] = keep[-1] = True
-    stack = [(0, len(pts) - 1)]
-    while stack:
-        a, b = stack.pop()
-        best, idx = 0.0, -1
-        for i in range(a + 1, b):
-            d = G.dist_to_segment(pts[i], pts[a], pts[b])
-            if d > best:
-                best, idx = d, i
-        if idx >= 0 and best > tol:
-            keep[idx] = True
-            stack += [(a, idx), (idx, b)]
-    return [p for p, k in zip(pts, keep, strict=True) if k]
+    import shapely
+    line = shapely.simplify(shapely.LineString(pts), tol, preserve_topology=False)
+    return [(float(x), float(y)) for x, y in shapely.get_coordinates(line)]
 
 
 def snap_value(v: float, step: float) -> float:

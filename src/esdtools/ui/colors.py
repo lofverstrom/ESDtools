@@ -50,7 +50,7 @@ _HEX = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
 
 def _hex(rgb) -> str:
-    return "#{:02X}{:02X}{:02X}".format(*(int(round(float(v) * 255)) for v in rgb))
+    return CM.rgb_to_hex(rgb)
 
 
 def _hsv_hex(h: float, s: float, v: float) -> str:

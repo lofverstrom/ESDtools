@@ -209,7 +209,7 @@ class ThemeBuilderLink(QObject):
             self.message.emit("Theme Builder sent a theme this app can't find.")
             return
         try:
-            from esdtools.app import app_settings as prefs
+            from esdtools.core import settings as prefs
             prefs.put("ui_theme", key)
         except Exception:                      # noqa: BLE001 - chosen anyway
             pass

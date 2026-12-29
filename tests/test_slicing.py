@@ -160,6 +160,24 @@ def test_hovmoller_region_mean_is_area_weighted():
 
 
 @with_xr
+def test_hovmoller_anomaly_from_the_time_mean():
+    """Pre-process › Anomaly › Remove the time mean, with time along an axis:
+    each row minus its mean along time (it used to be left as it was)."""
+    from esdtools.render import map_render as mr
+    store = _Store(_t4())
+    layer = dm.LayerSpec(path="f.nc", variable="ta", view="hovmoller", axes={"y": "lev"},
+                         where={"mode": "region", "lat0": -50, "lat1": 50, "lon0": -10,
+                                "lon1": 100},
+                         processing={"anomaly": "time", "anom_weights": "equal"})
+    (d,), problems = mr.prepare_layers([layer], store)
+    assert not problems, problems
+    raw = np.asarray(slicing.read(layer, store).data.values, float)
+    want = raw - raw.mean(axis=1, keepdims=True)
+    assert np.allclose(d.z, want), (d.z[0][:4], want[0][:4])
+    assert "time mean" in d.steps, d.steps
+
+
+@with_xr
 def test_point_and_zonal_mean_and_months():
     store = _Store(_t4())
     layer = dm.LayerSpec(path="f.nc", variable="ta", view="hovmoller", axes={"y": ""},
@@ -187,10 +205,13 @@ def test_region_mask_and_area_weights():
     lat = np.array([10.0, -10])
     keep = preprocess.region_keep(lon, lat, p, (2, 5))
     assert keep.tolist() == [[False, True, True, True, False], [False] * 5]
-    # Uneven rows (a Gaussian grid) are weighted by their width too.
+    # Uneven rows (a Gaussian grid): each row's band of the sphere, its edges
+    # half way to the neighbours (the end rows as wide as the step beside them,
+    # never past a pole): -90..-30, -30..5, 5..15, 15..25.
     w = preprocess.lat_weights(np.array([-60.0, 0, 10, 20]))
-    assert np.allclose(w, [0.5 * 60, 1.0 * 35, np.cos(np.deg2rad(10)) * 10,
-                           np.cos(np.deg2rad(20)) * 10])
+    assert np.allclose(w, np.diff(np.sin(np.deg2rad([-90.0, -30, 5, 15, 25]))))
+    whole = preprocess.lat_weights(np.linspace(-89.5, 89.5, 180))
+    assert np.isclose(whole.sum(), 2.0)                     # the whole sphere
     # A curvilinear grid's worked-out areas shrink towards the pole.
     lat2 = np.repeat(np.array([0.0, 30, 60])[:, None], 4, axis=1)
     lon2 = np.repeat(np.array([0.0, 10, 20, 30])[None, :], 3, axis=0)

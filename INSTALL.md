@@ -44,7 +44,7 @@ esdtools                    # every app, to pick from
 ```
 
 The other apps have their own commands too: `projection-studio`,
-`colormap-studio`, `climate-analysis`, `sketch-studio`, `theme-builder`.
+`colormap-studio`, `climate-analysis`, `data-studio`, `sketch-studio`, `theme-builder`.
 
 To try it on some data:
 

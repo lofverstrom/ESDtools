@@ -494,10 +494,28 @@ class PreprocessPage(CalendarPart, DimsPart, AveragesPart, ReferencePart, MaskPa
         row.addWidget(self.region_keep)
         row.addStretch()
         cl.addLayout(row)
+        # A box, or standard regions (the AR6 reference regions, the CMIP7
+        # domains: core/ref_regions.py), each by its own outline.
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.region_kind = SegmentedControl({"box": "A box", "shapes": "Standard regions"},
+                                            spacing=OPTION_GAP)
+        self.region_kind.setToolTip("A box of latitude and longitude, or standard regions: "
+                                    "the IPCC AR6 reference regions (CMIP6) and the CMIP7 "
+                                    "domains, each by its own outline")
+        self.region_kind.changed.connect(self._on_region_kind)
+        row.addWidget(self.region_kind)
+        row.addStretch()
+        cl.addLayout(row)
+        from esdtools.ui.region_picker import RegionPicker
+        self.region_picker = RegionPicker()
+        self.region_picker.changed.connect(lambda keys: self._put("region_shapes", list(keys)))
+        cl.addWidget(self.region_picker)
         row = QHBoxLayout()
         row.setSpacing(8)
         self.region_boxes = {}
         self.region_labels = []
+        self.region_box_row = row
         for key, text, lo, hi in (("region_lat0", "Latitudes", -90, 90), ("region_lat1", "to", -90, 90),
                                   ("region_lon0", "Longitudes", -360, 360),
                                   ("region_lon1", "to", -360, 360)):
@@ -516,9 +534,12 @@ class PreprocessPage(CalendarPart, DimsPart, AveragesPart, ReferencePart, MaskPa
             self.region_boxes[key] = box
         row.addStretch()
         cl.addLayout(row)
-        note = QLabel("A box of latitude and longitude. Longitudes go east from the first to "
-                      "the second, so 150 to −120 crosses the date line. Works on every "
-                      "grid (by each point's own latitude and longitude); in a Section or "
+        note = QLabel("A box of latitude and longitude: longitudes go east from the first to "
+                      "the second, so 150 to −120 crosses the date line. Or standard "
+                      "regions: the IPCC AR6 reference regions (Iturbide et al. 2020) and "
+                      "the CMIP7 domains, each by its own outline (land regions reach into "
+                      "the sea: add a land mask above for land only). Works on every grid "
+                      "(by each point's own latitude and longitude); in a Section or "
                       "Hovmöller it masks before any averaging.")
         note.setObjectName("Muted")
         note.setWordWrap(True)
@@ -860,7 +881,8 @@ class PreprocessPage(CalendarPart, DimsPart, AveragesPart, ReferencePart, MaskPa
                 self.anomaly_seg, self.density, self.fresh_water, self.mask_mode, self.mask_below, self.mask_above,
                 self.mask_equal,
                 self.mask_file, self.mask_var, self.mask_rule, self.mask_threshold,
-                self.region_on, self.region_keep, *self.region_boxes.values(),
+                self.region_on, self.region_keep, self.region_kind, self.region_picker,
+                *self.region_boxes.values(),
                 self.mask_layer,
                 self.tmean_seg, self.tmean_start, self.tmean_stop, self.tmean_months,
                 self.anom_start, self.anom_stop, self.anom_months,
@@ -874,8 +896,23 @@ class PreprocessPage(CalendarPart, DimsPart, AveragesPart, ReferencePart, MaskPa
     def _show_region_enabled(self, on: bool) -> None:
         """Mask › Or by a region: Keep inside / outside and the latitudes and
         longitudes greyed while the switch is off (they do nothing then)."""
-        for w in (self.region_keep, *self.region_boxes.values(), *self.region_labels):
+        for w in (self.region_keep, self.region_kind, self.region_picker,
+                  *self.region_boxes.values(), *self.region_labels):
             w.setEnabled(bool(on))
+
+    def _on_region_kind(self, kind: str) -> None:
+        """A box, or standard regions: the other's controls hidden; back to A box
+        forgets the regions (the box is kept as it was)."""
+        self._show_region_kind(kind)
+        if kind == "box":
+            self._put("region_shapes", [])
+        elif self.region_picker.keys():
+            self._put("region_shapes", self.region_picker.keys())
+
+    def _show_region_kind(self, kind: str) -> None:
+        self.region_picker.setVisible(kind == "shapes")
+        for w in (*self.region_boxes.values(), *self.region_labels):
+            w.setVisible(kind == "box")
 
     def _show_empty(self):
         self.info.set_text("Choose a file and a variable on the Load Data page first. "
@@ -951,6 +988,14 @@ class PreprocessPage(CalendarPart, DimsPart, AveragesPart, ReferencePart, MaskPa
             self.region_keep.set_value(p["region_keep"])
             for key, box in self.region_boxes.items():
                 box.setValue(float(p[key]))
+            shapes = list(p.get("region_shapes") or [])
+            self.region_picker.set_keys(shapes)
+            kind = "shapes" if shapes else ("shapes" if self.region_kind.value() == "shapes"
+                                            and getattr(self, "_region_spec", None) is spec
+                                            else "box")
+            self._region_spec = spec
+            self.region_kind.set_value(kind)
+            self._show_region_kind(kind)
             self._show_region_enabled(bool(p["region_on"]))
             self._fill_mask_layers(spec, p)
             self._sync_averages(spec, var, p)

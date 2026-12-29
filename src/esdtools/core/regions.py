@@ -127,7 +127,24 @@ def find_named(name: str) -> Optional[Tuple[str, Box]]:
     for rname, box in regions().items():
         if _norm(rname) == key:
             return rname, tuple(box)            # type: ignore[return-value]
+    # The standard regions (AR6, CMIP7: core/ref_regions.py), by acronym,
+    # key or their own words ("Mediterranean (AR6 MED)"): the box holding it.
+    from esdtools.core import ref_regions as RR
+    r = RR.find(name)
+    if r is not None:
+        return r.words, r.box
     return None
+
+
+def shapes_of(name: str) -> List[str]:
+    """The standard region a region's name is ([its key]), so its polygon is
+    used, not only its box; [] for any other name (a box, a mode's box)."""
+    from esdtools.core import ref_regions as RR
+    found = find_named(name) if name else None
+    if found is None:
+        return []
+    r = next((r for r in RR.every() if r.words == found[0]), None)
+    return [r.key] if r is not None else []
 
 
 def _fmt(value: float, pos: str, neg: str) -> str:
@@ -151,10 +168,12 @@ def box_text(box: Box) -> str:
     return f"{lon_text(lon0)}–{lon_text(lon1)}, {lat_text(lat0)}–{lat_text(lat1)}"
 
 
-def area_mean_boxes() -> List[Tuple[str, Box]]:
+def area_mean_boxes(standard: bool = True) -> List[Tuple[str, Box]]:
     """The named boxes a region series offers: the indices that are area
     means (Niño 3.4, Niño 3, ..., ATL3, the AMO; not the patterns, such as the NAO,
-    which need an EOF or two boxes), then the land and ocean regions."""
+    which need an EOF or two boxes), then the land and ocean regions, then
+    (`standard`) the AR6 reference regions and the CMIP7 domains (a box
+    holding each; core/region_series uses its polygon: shapes_of)."""
     out: List[Tuple[str, Box]] = []
     for mode in MODES:
         if "area-mean" in str(mode.note).lower():
@@ -163,4 +182,7 @@ def area_mean_boxes() -> List[Tuple[str, Box]]:
     for name, box in regions().items():
         if name not in seen and name != "Global":
             out.append((name, tuple(box)))               # type: ignore[arg-type]
+    if standard:
+        from esdtools.core import ref_regions as RR
+        out += [(r.words, r.box) for r in RR.every()]
     return out

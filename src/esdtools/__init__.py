@@ -29,7 +29,7 @@ SETTINGS_ID = (SETTINGS_ORG, "ESD tools")
 
 #: The release: the one place it is written (pyproject.toml says the same;
 #: every window's About and citation, and the studios, read this).
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 #: The short script interface (esdtools/api.py): ESD.map, ESD.layer, ESD.plot,
 #: ESD.show, imported when first used (PEP 562's module __getattr__).

@@ -205,7 +205,7 @@ assert abs(defaults.detail_scale_for(2.0) - 1.0 / 3.0) < 1e-9, "Retina: per poin
 assert defaults.detail_scale_for(2.0, fine=True) == 1.0
 assert defaults.options_for({})["detail_scale"] == 1.0, "saved figures: as before"
 assert abs(defaults.options_for({"detail_scale": 0.5})["detail_scale"] - 0.5) < 1e-12
-from esdtools.app import app_settings  # noqa: E402
+from esdtools.core import settings as app_settings  # noqa: E402
 assert app_settings.DEFAULTS["screen_fine"] is False
 print("ok on-screen detail")
 

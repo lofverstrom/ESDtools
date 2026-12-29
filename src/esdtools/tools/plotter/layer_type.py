@@ -22,8 +22,8 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
 
 #: The chips for a layer of one variable: (plot type, words, tip).
 FIELD_TYPES: List[Tuple[str, str, str]] = [
-    ("filled", "Filled", "Smooth filled contours"),
     ("gridded", "Gridded", "Each grid cell its own color (no smoothing)"),
+    ("filled", "Filled", "Smooth filled contours"),
     ("contour", "Contour", "Contour lines"),
 ]
 #: The chips for a vector layer: (vector style, words, tip).

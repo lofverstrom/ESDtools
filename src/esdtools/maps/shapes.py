@@ -93,18 +93,18 @@ def shape_outline(kind, points, size=(), great_circle=False, step=1.0, over_pole
         for i in range(len(corners) - 1):
             lon_a, lat_a, lon_b, lat_b = ring[i], corners[i][1], ring[i + 1], corners[i + 1][1]
             if great_circle:
-                a, b = np.radians([lon_a, lat_a]), np.radians([lon_b, lat_b])
-                va = np.array([np.cos(a[1]) * np.cos(a[0]), np.cos(a[1]) * np.sin(a[0]), np.sin(a[1])])
-                vb = np.array([np.cos(b[1]) * np.cos(b[0]), np.cos(b[1]) * np.sin(b[0]), np.sin(b[1])])
-                angle = math.acos(max(-1.0, min(1.0, float(va @ vb))))
-                n = max(2, int(math.ceil(math.degrees(angle) / step)) + 1)
-                t = np.linspace(0.0, 1.0, n)[:, None]
-                if angle < 1e-9:
-                    v = np.repeat(va[None, :], n, axis=0)
+                # The geodesic on WGS84 (cartopy's Geodesic, as the circles),
+                # a point every `step` degrees of arc or so.
+                from cartopy.geodesic import Geodesic
+                geod = Geodesic()
+                dist, az, _az2 = np.asarray(geod.inverse([lon_a, lat_a], [lon_b, lat_b]))[0]
+                n = max(2, int(math.ceil(dist / 111195.0 / step)) + 1)
+                if dist < 1e-6:
+                    seg_lon, seg_lat = np.full(n, lon_a), np.full(n, lat_a)
                 else:
-                    v = (np.sin((1 - t) * angle) * va + np.sin(t * angle) * vb) / math.sin(angle)
-                seg_lon = np.degrees(np.arctan2(v[:, 1], v[:, 0]))
-                seg_lat = np.degrees(np.arcsin(np.clip(v[:, 2], -1.0, 1.0)))
+                    out = np.asarray(geod.direct(np.tile([lon_a, lat_a], (n, 1)),
+                                                 np.full(n, az), np.linspace(0.0, dist, n)))
+                    seg_lon, seg_lat = out[:, 0], out[:, 1]
             else:
                 n = max(2, int(math.ceil(max(abs(lon_b - lon_a), abs(lat_b - lat_a)) / step)) + 1)
                 seg_lon, seg_lat = np.linspace(lon_a, lon_b, n), np.linspace(lat_a, lat_b, n)

@@ -13,8 +13,8 @@ from esdtools.tools.analysis.compute import timeseries as TS  # noqa: E402
 def cal(n_years=3, start=2000):
     years = np.repeat(np.arange(start, start + n_years), 12)
     months = np.tile(np.arange(1, 13), n_years)
-    return F.Calendar(years, months, np.full(years.size, 15),
-                      [f"{y}-{m:02d}-15" for y, m in zip(years, months, strict=True)])
+    return F.calendar_of(np.array([f"{y}-{m:02d}-15" for y, m in
+                                   zip(years, months, strict=True)], dtype="datetime64[ns]"))
 
 
 def test_running_mean():
@@ -34,8 +34,10 @@ def test_resample_monthly_seasons_years():
     v, labels, _d = TS.resample(s, c, TS.SeriesOptions(resample="annual"))
     assert labels == ["2000", "2001", "2002"] and np.allclose(np.diff(v), 10.0, atol=0.05)
     v, labels, _d = TS.resample(s, c, TS.SeriesOptions(resample="seasonal"))
-    assert labels[0] == "2000 MAM" and "2001 DJF" in labels and "2000 DJF" not in labels
-    i = labels.index("2001 DJF")
+    # DJF by its December's year (as xarray): Dec 2000 - Feb 2001 is "2000 DJF".
+    assert labels[0] == "2000 MAM" and "2000 DJF" in labels and "2002 DJF" not in labels
+    i = labels.index("2000 DJF")
+    assert _d[i] == "2001-01-15"
     w = np.array([31, 31, 28.0])
     assert np.isclose(v[i], (w * [12, 11, 12]).sum() / w.sum())
     v, labels, _d = TS.resample(s, c, TS.SeriesOptions(resample="seasonal", season="JJA"))

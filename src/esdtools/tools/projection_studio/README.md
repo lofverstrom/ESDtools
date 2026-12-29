@@ -592,5 +592,5 @@ catalog leaves it out. To add a region, add its longitude/latitude box to
 
 **How to cite** (in the sidebar) shows the author, an APA reference and a
 BibTeX entry, each with a Copy button. All of these details are defined once, in
-`src/esdtools/maps/citation.py`, which takes them from `src/esdtools/app/cp_citation.py`
-(ESD tools, 2026, https://doi.org/10.5281/zenodo.25507638).
+`src/esdtools/maps/citation.py`, which takes them from `src/esdtools/core/citation.py`
+(ESD tools, 2026, https://doi.org/10.5281/zenodo.25507637).

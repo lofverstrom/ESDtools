@@ -56,7 +56,7 @@ def enabled() -> bool:
     if _enabled[0] is not None:
         return _enabled[0]
     try:
-        from esdtools.app import app_settings as prefs
+        from esdtools.core import settings as prefs
         return bool(prefs.get("tooltips"))
     except Exception:                          # noqa: BLE001 - a Studio on its own
         return True

@@ -32,6 +32,8 @@ DRAWN = "A box on the map"
 class RegionSeriesDialog(PointSeriesDialog):
     regionRequested = Signal(object, str)
     analysisRequested = Signal(object, str)
+    #: (box, name): "Add as a line layer": the region's record as a line on the plot.
+    layerRequested = Signal(object, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -59,6 +61,14 @@ class RegionSeriesDialog(PointSeriesDialog):
                              "lat0, lat1) or a region's name, then press Enter")
         self.edit.returnPressed.connect(self._on_typed)
         row.addWidget(self.edit, 1)
+        self.layer_btn = self.C.primary_button(
+            "Add as a line layer", self._to_layer,
+            "The region's record as a layer of its own: a line along time, the area mean "
+            "over the box, drawn on the Plot page (it goes first; the map's layers stay). "
+            "Saved with the plot and in exported scripts. Another region adds another line "
+            "on the same axes.")
+        self.layer_btn.setEnabled(False)
+        row.addWidget(self.layer_btn)
         self.analysis_btn = self.C.ghost_button(
             "Open in Climate Analysis", self._to_analysis,
             "The layer and this region on Climate Analysis's Time series page: monthly, "
@@ -97,6 +107,10 @@ class RegionSeriesDialog(PointSeriesDialog):
         if self._box is not None:
             self.analysisRequested.emit(tuple(self._box), self._name)
 
+    def _to_layer(self):
+        if self._box is not None:
+            self.layerRequested.emit(tuple(self._box), self._name)
+
     def _show_region(self, box, name: str):
         self._box, self._name = tuple(box), name or ""
         i = self.combo.findData(self._name) if self._name else 0
@@ -109,6 +123,7 @@ class RegionSeriesDialog(PointSeriesDialog):
     def show_busy(self, box, name: str = ""):
         """Reading the region's record (a moment for a long record)."""
         self._show_region(box, name)
+        self.layer_btn.setEnabled(False)
         where = f"{name} ({R.box_text(box)})" if name else R.box_text(box)
         self.series = None
         self.heading.setText(f"Time series of {where}")
@@ -126,10 +141,12 @@ class RegionSeriesDialog(PointSeriesDialog):
     def show_message(self, text: str):
         super().show_message(text)
         self.heading.setText("Time series of a region")
+        self.layer_btn.setEnabled(False)
 
     def show_series(self, s):
         super().show_series(s)
         self._show_region(s.box, s.region_name)
+        self.layer_btn.setEnabled(True)
         self.heading.setText(f"{s.name}: area mean over {s.region_words()}")
         self.sentence.setText(self.sentence_for(s))
         what = (f"Each step is the area-weighted mean of what the map shows over the region "

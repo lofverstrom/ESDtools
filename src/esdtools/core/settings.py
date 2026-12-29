@@ -1,21 +1,14 @@
 """
-app_settings.py
+settings.py
 
-Application-wide preferences (the Settings page), kept with QSettings so they
-last between sessions, and the scroll guard that stops a trackpad from
-changing dropdowns, number boxes and sliders by accident.
+Application-wide preferences (the Settings page), kept with Qt's QSettings so
+they last between sessions. No widgets here: the scroll guard that reads two of
+these is in ui/scroll_guard.py. Without PySide6 (a script using the core
+modules on their own) every preference reads as its default.
 """
 from __future__ import annotations
 
-import time
-import weakref
-from typing import Any, Dict
-
-from PySide6.QtCore import QEvent, QObject, QSettings
-from PySide6.QtWidgets import (
-    QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QScrollBar,
-    QTabBar, QWidget,
-)
+from typing import Any, Callable, Dict, List
 
 from esdtools import SETTINGS_ID  # noqa: E402
 ORG, APP = SETTINGS_ID
@@ -47,6 +40,8 @@ DEFAULTS: Dict[str, Any] = {
     # A log of what went wrong, kept on this computer (core/problem_log.py)
     "problem_log": True,
     "save_full": True,               # saved figures use every point (not Detail's thinning)
+    "examples_dir": "",               # Load ▾ › An example: another examples folder
+    "save_check": True,              # look the figure over before saving (render/figure_check.py)
     "save_width_in": 10.0,
     "save_dpi": 200,
     "save_format": "png",
@@ -79,13 +74,36 @@ DEFAULTS: Dict[str, Any] = {
 }
 
 
-def _qs() -> QSettings:
+#: Called (with no arguments) after any preference changes: on_change().
+_listeners: List[Callable[[], None]] = []
+
+
+def on_change(fn: Callable[[], None]) -> None:
+    """Call fn after put() or reset_all() (the scroll guard re-reads its two)."""
+    if fn not in _listeners:
+        _listeners.append(fn)
+
+
+def _changed() -> None:
+    for fn in list(_listeners):
+        fn()
+
+
+def _qs():
+    """The QSettings store, or None without PySide6."""
+    try:
+        from PySide6.QtCore import QSettings
+    except ImportError:
+        return None
     return QSettings(ORG, APP)
 
 
 def get(key: str) -> Any:
     default = DEFAULTS[key]
-    value = _qs().value(f"prefs/{key}", default)
+    qs = _qs()
+    if qs is None:
+        return default
+    value = qs.value(f"prefs/{key}", default)
     try:
         if isinstance(default, bool):
             return value if isinstance(value, bool) else str(value).lower() in ("1", "true", "yes")
@@ -99,15 +117,17 @@ def get(key: str) -> Any:
 
 
 def put(key: str, value: Any) -> None:
-    _qs().setValue(f"prefs/{key}", value)
-    ScrollGuard.refresh()
+    qs = _qs()
+    if qs is not None:
+        qs.setValue(f"prefs/{key}", value)
+    _changed()
 
 
 def reset_all() -> None:
     qs = _qs()
-    for key in DEFAULTS:
+    for key in DEFAULTS if qs is not None else ():
         qs.remove(f"prefs/{key}")
-    ScrollGuard.refresh()
+    _changed()
 
 
 #: Kept across the "forget settings" reset regardless of "remember_settings":
@@ -130,104 +150,8 @@ def apply_startup_policy() -> None:
     if bool(get("remember_settings")):
         return
     qs = _qs()
+    if qs is None:
+        return
     for key in DEFAULTS:
         if key not in _ALWAYS_KEPT:
             qs.remove(f"prefs/{key}")
-
-
-# ---------------------------------------------------------------------------
-# Scroll guard
-# ---------------------------------------------------------------------------
-class ScrollGuard(QObject):
-    """Scroll the page, not the control under the pointer, unless it is meant.
-
-    A dropdown, number box, slider or tab bar takes the scroll wheel (or a
-    two-finger trackpad swipe) only when
-
-    * it has the keyboard focus, because it was clicked or tabbed to; or
-    * the pointer has rested on it for a moment (wheel_delay_ms) and the page
-      has not been scrolled in that time.
-
-    Otherwise the scroll goes to the page around it. So a swipe that scrolls a
-    settings panel keeps scrolling it, momentum included, however many
-    controls pass under the pointer on the way.
-    """
-
-    _instance: "ScrollGuard" = None
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.enabled = True
-        self.delay = 0.7
-        self._entered: "weakref.WeakKeyDictionary[QWidget, float]" = weakref.WeakKeyDictionary()
-        self._last_page_scroll = 0.0
-        ScrollGuard._instance = self
-        self._load()
-
-    @classmethod
-    def install(cls, app: QApplication) -> "ScrollGuard":
-        guard = cls(app)
-        app.installEventFilter(guard)
-        return guard
-
-    @classmethod
-    def refresh(cls):
-        if cls._instance is not None:
-            cls._instance._load()
-
-    def _load(self):
-        self.enabled = bool(get("wheel_guard"))
-        self.delay = max(0, int(get("wheel_delay_ms"))) / 1000.0
-
-    @staticmethod
-    def _guarded(obj) -> bool:
-        if isinstance(obj, QScrollBar):
-            return False
-        return isinstance(obj, (QComboBox, QAbstractSpinBox, QAbstractSlider, QTabBar))
-
-    def eventFilter(self, obj, event):
-        kind = event.type()
-        if kind == QEvent.Enter and self._guarded(obj):
-            self._entered[obj] = time.monotonic()
-        elif kind == QEvent.Wheel and self.enabled and self._guarded(obj):
-            return self._on_wheel(obj, event)
-        elif kind == QEvent.Wheel and isinstance(obj, QWidget) and (
-                isinstance(obj, QScrollBar) or isinstance(obj.parentWidget(), QAbstractScrollArea)):
-            # The page itself is scrolling (the wheel reached a scroll area's
-            # viewport or scrollbar): controls wait before taking the wheel.
-            self._last_page_scroll = time.monotonic()
-        return False
-
-    def _on_wheel(self, widget: QWidget, event) -> bool:
-        now = time.monotonic()
-        if widget.hasFocus():
-            return False                       # clicked into: it may scroll
-        rested = now - self._entered.get(widget, now) >= self.delay
-        page_quiet = now - self._last_page_scroll >= self.delay
-        if rested and page_quiet:
-            return False
-        area = self._scroll_area(widget)
-        if area is None:
-            # Nothing to scroll instead; just don't change the control.
-            event.accept()
-            return True
-        self._last_page_scroll = now
-        # Restart the rest timer: the pointer is moving with the page.
-        self._entered[widget] = now
-        bar = area.verticalScrollBar()
-        if event.angleDelta().x() and not event.angleDelta().y():
-            bar = area.horizontalScrollBar()
-        QApplication.sendEvent(bar, event)
-        return True
-
-    @staticmethod
-    def _scroll_area(widget: QWidget):
-        w = widget.parentWidget()
-        while w is not None:
-            if isinstance(w, QAbstractScrollArea) and not isinstance(w, QComboBox):
-                bar = w.verticalScrollBar()
-                if bar is not None and bar.maximum() > 0:
-                    return w
-            w = w.parentWidget()
-        return None
-

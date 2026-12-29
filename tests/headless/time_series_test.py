@@ -55,7 +55,7 @@ def check_area_mean():
     """The area-weighted mean: the canvas hands each full drawing's mean to the Plot page, which shows it on its layer's line in the list under the map (a place that doesn't move with the cursor's readouts), with how much of the area the dots cover; not for other layers, and not when switched off (headless)."""
     from esdtools.core import map_bridge as mb  # noqa: E402
     mb.available = lambda: (True, "")
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     from esdtools.core import data_model as dm  # noqa: E402
     from esdtools.core.area_mean import AreaMean  # noqa: E402
     from esdtools.render import map_render as mr  # noqa: E402

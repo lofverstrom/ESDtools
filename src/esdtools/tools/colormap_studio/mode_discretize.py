@@ -17,26 +17,26 @@ from PySide6.QtGui import QColor
 import cmap_utils as cu
 from widgets import (
     PercentRuler, ReverseToggle, ColorSwatch, ShadeGridDialog, CmapComboBox,
-    link_slider_and_field, picker_names, sync_category_items, confirm,
+    link_slider_and_field, picker_names, confirm,
     TYPED_COLOR_PLACEHOLDER, TYPED_COLOR_TIP, add_color_names, parse_typed_color, card_shadow,
     FoldRow,
 )
 from mode_common import (
-    BOXES_DEFAULT, BOXES_MAX, BOXES_MIN, BoxKeysMixin, CARD_STYLE, CLEAR_TO_BLANK,
-    CLEAR_TO_COLORMAP, CMAP_ICON_W, DISCRETIZE_DEFAULT_CMAP, DRAG_MOVE, DRAG_SWAP, ENDS_HOLD,
-    ENDS_STRETCH, INTERPOLATE_TIP, LOCK_LABEL, LOCK_TIP, UI_COMBO_STYLE, UI_CTRL_H,
-    UI_DANGER_BUTTON, UI_EDIT_STYLE, UI_FS, UI_LABEL, UI_SEGMENT_ACTIVE, UI_SEGMENT_IDLE,
-    UNLOCK_ALL_LABEL, UNLOCK_ALL_TIP, UNLOCK_LABEL, _add_match_switch, _add_percent_switch,
-    _combo, _danger_button, _danger_column, _field_label, _flex_width, _ghost_button,
-    _number_field, _primary_button, _selected_source, _source_combo, _title_row, button_lit,
-    ends_row, open_colormap_chips, selection_modifier_held, show_ends_mode,
+    BOXES_DEFAULT, BOXES_MAX, BOXES_MIN, BoxKeysMixin, SourceListMixin, CARD_STYLE,
+    CLEAR_TO_BLANK, CLEAR_TO_COLORMAP, CMAP_ICON_W, DISCRETIZE_DEFAULT_CMAP, DRAG_MOVE,
+    DRAG_SWAP, ENDS_HOLD, ENDS_STRETCH, INTERPOLATE_TIP, LOCK_LABEL, LOCK_TIP, UI_COMBO_STYLE,
+    UI_CTRL_H, UI_DANGER_BUTTON, UI_EDIT_STYLE, UI_FS, UI_LABEL, UI_SEGMENT_ACTIVE,
+    UI_SEGMENT_IDLE, UNLOCK_ALL_LABEL, UNLOCK_ALL_TIP, UNLOCK_LABEL, _add_match_switch,
+    _add_percent_switch, _combo, _danger_button, _danger_column, _field_label, _flex_width,
+    _ghost_button, _number_field, _primary_button, _source_combo, _title_row, button_lit,
+    ends_row, open_colormap_chips, show_ends_mode,
 )
 
 
 # ---------------------------------------------------------------------------
 # Mode 2 — Discretize and edit
 # ---------------------------------------------------------------------------
-class DiscretizeMode(BoxKeysMixin, QWidget):
+class DiscretizeMode(SourceListMixin, BoxKeysMixin, QWidget):
     colormapChanged = Signal(list)
 
     #: Which studio colormap this tab publishes, so it is never offered
@@ -442,22 +442,6 @@ class DiscretizeMode(BoxKeysMixin, QWidget):
         self._update_edit_buttons()
         self._emit()
 
-    def set_ends_mode(self, mode: str):
-        """Empty boxes at the ends: stretch the colors that remain over the
-        whole colormap, or hold the end color across them (ends_row)."""
-        self.ends_mode = ENDS_HOLD if mode == ENDS_HOLD else ENDS_STRETCH
-        show_ends_mode(self)
-        self._emit()
-
-    def set_drag_mode(self, mode: str):
-        """Choose what a drag does, and show which is active."""
-        self.drag_mode = DRAG_SWAP if mode == DRAG_SWAP else DRAG_MOVE
-        for btn, value in ((self.drag_move_btn, DRAG_MOVE),
-                           (self.drag_swap_btn, DRAG_SWAP)):
-            active = value == self.drag_mode
-            btn.setChecked(active)
-            btn.setStyleSheet(UI_SEGMENT_ACTIVE if active else UI_SEGMENT_IDLE)
-
     def set_clear_mode(self, mode: str):
         """Choose what clearing a box does, and show which is active."""
         self.clear_mode = CLEAR_TO_BLANK if mode == CLEAR_TO_BLANK else CLEAR_TO_COLORMAP
@@ -584,15 +568,6 @@ class DiscretizeMode(BoxKeysMixin, QWidget):
         self.unlock_all_btn.setEnabled(bool(self.locked_indices()))
         self.cmap_colors_btn.setEnabled(has_sel)
 
-    def _select_index_factory(self, index: int):
-        def _select(_swatch):
-            # Shift extends the range from the anchor; a plain click starts a
-            # new one there. The tab takes the keyboard, so arrows, Backspace
-            # and Ctrl/Cmd+C / V act on the boxes rather than a text field.
-            self.setFocus()
-            self.select_box(index, extend=selection_modifier_held())
-        return _select
-
     def _update_edit_readout(self):
         """Describe the selection above the edit controls."""
         boxes = self.selected_boxes()
@@ -637,39 +612,6 @@ class DiscretizeMode(BoxKeysMixin, QWidget):
 
     def _available_names(self) -> List[str]:
         return picker_names(self.cat_combo, self.source_key, exclude=self.STUDIO_KEY)
-
-    def _populate_sources(self, prefer: Optional[str] = None) -> str:
-        names = self._available_names()
-        if not names:
-            self.source_key = cu.MATPLOTLIB_SOURCE
-            names = cu.all_colormap_names()
-        keep = prefer if prefer in names else None
-        selected = self.source_combo.set_names(names, keep)
-        sync_category_items(self.cat_combo, self.source_key)
-        return selected
-
-    def refresh_sources(self):
-        """Re-read the source list, for when this tab comes back into view.
-
-        The other tabs have been publishing while this one was hidden, so
-        both the list of this project's colormaps and the swatches beside
-        them may be out of date. Keeps the current selection if it is still
-        there. The boxes are deliberately left alone: they hold your edits,
-        and importing again is a thing you ask for, not something that
-        happens because you changed tabs.
-        """
-        if self.source_key == cu.STUDIO_SOURCE:
-            self._populate_sources(prefer=self.source_name)
-        self.source_combo.refresh_studio_icons()
-
-    def _on_package_changed(self, _index: int):
-        key = _selected_source(self.package_combo)
-        if key == self.source_key:
-            return
-        self.source_key = key
-        selected = self._populate_sources(prefer=self.source_name)
-        if selected and selected != self.source_name:
-            self._on_source_changed(selected)
 
     def _on_category_changed(self, _category: str):
         """Restrict the colormap dropdown to the chosen matplotlib category."""
@@ -863,19 +805,6 @@ class DiscretizeMode(BoxKeysMixin, QWidget):
         self._locks_insert(i)
         # The old selection shifted one to the right; keep the new box selected.
         self._rebuild_grid(select=i, new_index=i)
-
-    def _nearest_color(self, start: int, step: int) -> Optional[str]:
-        """The first real color at or beyond `start`, walking in `step`.
-
-        Blanks are holes, so an insert next to one blends with whatever lies
-        past it rather than treating "no color" as a color.
-        """
-        i = start
-        while 0 <= i < len(self.hex_colors):
-            if self.hex_colors[i]:
-                return self.hex_colors[i]
-            i += step
-        return None
 
     # -- blank boxes --------------------------------------------------------
     def _insert_blank(self, index: int):

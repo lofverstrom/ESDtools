@@ -383,7 +383,7 @@ def _add(ax, coll, verts: np.ndarray) -> None:
 
 
 def draw_edges(ax, d, color: str, width: float, z: float, every: bool = False):
-    """Each cell's outline (Grid cells › With edges, Edges only)."""
+    """Each cell's outline (Grid cells › Outlined, Edges)."""
     from matplotlib.collections import PolyCollection
     polys, owner = projected(ax, d.corners)
     if not len(polys):

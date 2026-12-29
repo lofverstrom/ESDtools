@@ -11,12 +11,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 
-from esdtools.app import cp_citation as cite
+from esdtools.core import citation as cite
 from esdtools.tools.analysis import catalog as cat
 from esdtools.tools.analysis import memory
 from esdtools.tools.analysis.session import Session
+from esdtools.ui import controls as C
 from esdtools.ui import theme as T
 from esdtools.ui.pages import AboutPage, CitationPage, HtmlHelper, HtmlPage, page_header
 from esdtools.tools.analysis.widgets import ROW_GAP, ToggleRow
@@ -456,19 +457,7 @@ class SettingsPage(QWidget):
         self.col.addWidget(card)
         return grid
 
-    @staticmethod
-    def _row(grid, text: str, widget: QWidget, tip: str = ""):
-        row = grid.rowCount()
-        label = QLabel(text)
-        label.setObjectName("FieldLabel")
-        grid.addWidget(label, row, 0, Qt.AlignLeft | Qt.AlignVCenter)
-        grid.addWidget(widget, row, 1, Qt.AlignLeft | Qt.AlignVCenter)
-        if tip:
-            note = QLabel(tip)
-            note.setObjectName("Muted")
-            note.setWordWrap(True)
-            grid.addWidget(note, row, 2)
-            widget.setToolTip(tip)
+    _row = staticmethod(C.setting_row)   # (ui/controls.py)
 
     @staticmethod
     def _card(icon_name: str, title: str):
@@ -582,7 +571,8 @@ def how_to_html() -> str:
             "<b>Statistics</b>: mean, median, mode, spread, moments, percentiles, extremes "
             "or counts over time (a map), the area (a series), along longitude (time × "
             "latitude), along latitude (time × longitude) or over everything (one number); "
-            "area-weighted by cos(latitude) where latitude is averaged; for one season if "
+            "area-weighted (each row by its latitude band's area) where latitude is "
+            "averaged; for one season if "
             "asked. The covariance takes a second dataset on the same grid.",
             "<b>Bootstrapping</b>: a confidence interval for the mean, the standard "
             "deviation, the trend (per decade), or the correlation or regression slope with "
@@ -596,7 +586,8 @@ def how_to_html() -> str:
             "<b>Time series</b>: the field's mean over its region (cos-latitude "
             "weighted) at every step, as stored or as monthly, seasonal or annual means "
             "(from monthly means weighted by the length of the month; only complete "
-            "seasons and years; DJF takes the December before), one season if asked, and "
+            "seasons and years; DJF takes the December before and goes by its year: DJF "
+            "2000 is December 2000 to February 2001), one season if asked, and "
             "a centred running mean. Ready to go into a regression or correlation as the "
             "predictor.",
             "<b>Trends &amp; detrending</b>: the trend at every point (or of a series), "

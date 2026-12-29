@@ -89,3 +89,29 @@ def test_a_line_plot_script():
     import matplotlib.pyplot as plt
     assert len(plt.gcf().axes[0].lines) == 1
     plt.close("all")
+
+
+def test_a_crafted_layer_name_stays_words():
+    """A layer named so as to end the docstring it is written into (from a
+    shared .pstudio file, say) stays words in the script, never code."""
+    import ast
+
+    from esdtools.export.literals import doc_words
+    path = _file()
+    store = dm.DatasetStore()
+    store.open(path)
+    evil = 'x"""; import os; os.system("echo hi"); """ \\'
+    spec = dm.LayerSpec(name=evil, path=path, variable="temp", plot_type="filled",
+                        view="section", axes={"x": "lat", "y": "lev"},
+                        picks={"lon": {"how": "all"}}, auto_named=False)
+    d = types.SimpleNamespace(
+        index=0, kind="filled", name=evil, view="section", z=np.zeros((4, 9)),
+        label="temp", settings={"cmap": "viridis", "range": "auto", "n_levels": 5},
+        xaxis=slicing.Axis("lat", np.linspace(-80, 80, 9), "Latitude"),
+        yaxis=slicing.Axis("lev", np.array([0.0, 100, 500, 1000]), "Depth (m)", down=True))
+    text = SC.script([spec], [d], {}, store, "1.0")
+    tree = ast.parse(text)
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+             and getattr(n.func, "attr", "") == "system"]
+    assert not calls, "the name became code"
+    assert '"""' not in doc_words(evil) and doc_words("a\\b") == "a\\\\b"

@@ -66,13 +66,14 @@ def test_significance_as_scipy(sample, store):
 def test_read_in_pieces(sample, monkeypatch):
     pytest.importorskip("dask")
     from esdtools.core import data_model as dm
+    from esdtools.core import opening
     from esdtools.render import map_render as mr
-    monkeypatch.setattr(dm, "BIG_FILE_BYTES", 0)
-    monkeypatch.setattr(dm, "IN_PIECES", True)
+    monkeypatch.setattr(opening, "BIG_FILE_BYTES", 0)
+    monkeypatch.setattr(opening, "IN_PIECES", True)
     chunked = dm.DatasetStore()
     info = chunked.open(sample)
     assert dm.in_pieces(info.dataset)
-    monkeypatch.setattr(dm, "IN_PIECES", False)
+    monkeypatch.setattr(opening, "IN_PIECES", False)
     plain = dm.DatasetStore()
     assert not dm.in_pieces(plain.open(sample).dataset)
     out = []

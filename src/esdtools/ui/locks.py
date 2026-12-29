@@ -47,14 +47,13 @@ def lock_button(text: str, tip: str):
     before the words, LOCK width."""
     from PySide6.QtWidgets import QSizePolicy
     from esdtools.ui import controls as C
-    from esdtools.ui import studio_theme as T
     chip = C.ToggleChip(text, False, tip, height=28)
     chip.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
     chip.setFixedWidth(lock_width())
     try:
         from PySide6.QtCore import QSize
         from esdtools.ui import icons
-        chip.setIcon(icons.icon("lock", T.TEXT, ICON_W))
+        chip.setIcon(icons.chip_icon("lock", ICON_W))     # (the words' colour, lit or not)
         chip.setIconSize(QSize(ICON_W, ICON_W))
     except Exception:                          # noqa: BLE001 - (a stand-in Qt)
         pass

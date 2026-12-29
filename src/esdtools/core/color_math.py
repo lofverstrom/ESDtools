@@ -30,12 +30,15 @@ def norm_hex(text: str) -> str:
 
 
 def hex_to_rgb(h: str) -> RGB:
-    h = norm_hex(h)
-    return tuple(int(h[i:i + 2], 16) / 255.0 for i in (1, 3, 5))  # type: ignore[return-value]
+    """'#RRGGBB' as 0..1. Borrowed: matplotlib.colors.to_rgb."""
+    from matplotlib.colors import to_rgb
+    return to_rgb(norm_hex(h))
 
 
 def rgb_to_hex(rgb: RGB) -> str:
-    return "#" + "".join(f"{round(max(0.0, min(1.0, c)) * 255):02X}" for c in rgb)
+    """0..1 (clipped) as '#RRGGBB', upper case. Borrowed: matplotlib.colors.to_hex."""
+    from matplotlib.colors import to_hex
+    return to_hex(tuple(max(0.0, min(1.0, float(c))) for c in list(rgb)[:3])).upper()
 
 
 def mix(a: str, b: str, t: float) -> str:

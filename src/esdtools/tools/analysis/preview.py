@@ -101,7 +101,9 @@ def render(session: Session, item: Input, da, view: str, w: int, h: int) -> byte
         if spatial:
             weights = None
             if var.lat_name in da.coords and da[var.lat_name].ndim >= 1:
-                weights = np.cos(np.deg2rad(da[var.lat_name])).fillna(0)
+                from esdtools.core.preprocess import lat_area_weights
+                lat = da[var.lat_name]
+                weights = lat.copy(data=np.nan_to_num(lat_area_weights(lat.values)))
             field = (da.weighted(weights).mean(spatial) if weights is not None
                      else da.mean(spatial))
         field = field.squeeze()

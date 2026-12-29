@@ -1,7 +1,7 @@
 # How to cite ESD tools. GitHub shows it as "Cite this repository", and
 # Zenodo reads it when a release is archived.
 # The same reference is in the apps' "How to cite" pages
-# (src/esdtools/app/cp_citation.py): change both together.
+# (src/esdtools/core/citation.py): change both together.
 cff-version: 1.2.0
 message: "If you use ESD tools in your work, please cite it as below."
 type: software
@@ -17,15 +17,15 @@ authors:
     given-names: Marcus
     affiliation: University of Arizona
     orcid: "https://orcid.org/0000-0002-8016-865X"
-version: 1.0.0
-date-released: "2026-12-22"
+version: 1.1.0
+date-released: "2026-12-27"
 license: Apache-2.0
 repository-code: "https://github.com/lofverstrom/ESDtools"
-doi: 10.5281/zenodo.25507638
+doi: 10.5281/zenodo.25507637
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.25507638
-    description: "The release archived on Zenodo"
+    value: 10.5281/zenodo.25507637
+    description: "ESD tools on Zenodo, all versions (the concept DOI: it leads to the newest)"
 keywords:
   - climate
   - earth system model

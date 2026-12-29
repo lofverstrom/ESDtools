@@ -153,8 +153,10 @@ class SeriesPart:
 
     # -- time series of a region (core/region_series.py) -----------------------------
     def region_layer(self, box):
-        """(LayerData, its LayerSpec) of the top shown map layer with a time
-        axis and data in the box; None when there is none."""
+        """(LayerData, its LayerSpec, its index) of the top shown map layer
+        with a time axis and data in the box; else, when the Plot page shows
+        no map (region lines on top), (None, LayerSpec, index) of the first
+        map layer in the list with a time axis; None when there is none."""
         import numpy as np
         from esdtools.core import area_mean as AM
         for d in reversed(self._shown()):               # the top layer first
@@ -176,7 +178,22 @@ class SeriesPart:
                     continue
             except Exception:                           # noqa: BLE001 - not this layer
                 continue
-            return d, spec
+            return d, spec, d.index
+        if any(getattr(d, "view", "map") == "map" for d in self._shown()):
+            return None                                 # (a map, but nothing in the box)
+        # No map on the Plot page (region lines first): the map layers kept below
+        # them, read without the drawn one (core/region_series: its coordinates
+        # come from the file).
+        for i, spec in enumerate(self._layers):
+            if spec.view != "map" or not spec.visible or spec.is_empty() or spec.combine:
+                continue
+            if spec.plot_type not in ("filled", "gridded", "contour", "vector"):
+                continue
+            info = self._store.get(spec.path) if self._store is not None else None
+            var = info.variables.get(spec.variable) if info is not None else None
+            if var is not None and var.time_dim and var.size_of(var.time_dim) >= 2 \
+                    and var.lat_name and var.lon_name:
+                return None, spec, i
         return None
 
     def region_dialog(self):
@@ -186,6 +203,7 @@ class SeriesPart:
             dlg = self._region_dialog = RegionSeriesDialog(self.window())
             dlg.regionRequested.connect(self._region_from_dialog)
             dlg.analysisRequested.connect(self._region_to_analysis)
+            dlg.layerRequested.connect(self._region_to_layer)
             dlg.stepRequested.connect(lambda step: self._series_step("_region_index", step))
         return dlg
 
@@ -208,7 +226,7 @@ class SeriesPart:
         box = tuple(float(v) for v in box)
         if not name:                                # a named region's box, dragged
             from esdtools.core.regions import area_mean_boxes
-            name = next((n for n, b in area_mean_boxes()
+            name = next((n for n, b in area_mean_boxes(standard=False)   # (a box is a box)
                          if tuple(float(v) for v in b) == box), "")
         found = self.region_layer(box)
         if found is None:
@@ -217,7 +235,7 @@ class SeriesPart:
                              "outside the data, or no layer on the map has more than one "
                              "timestep.")
             return dlg
-        d, spec = found
+        d, spec, index = found
         dlg.show_busy(box, name)
         store = self._store
         self._region_job = job_id = getattr(self, "_region_job", 0) + 1
@@ -235,7 +253,7 @@ class SeriesPart:
                                  f"{error}")
                 dlg._show_region(box, name)
                 return
-            self._region_index = d.index
+            self._region_index = index
             dlg.show_series(series)
 
         background.run(work, done, name="region-series")
@@ -245,9 +263,37 @@ class SeriesPart:
         index = getattr(self, "_region_index", None)
         if index is None:
             found = self.region_layer(box)
-            index = found[0].index if found is not None else None
+            index = found[2] if found is not None else None
         if index is not None:
             self.analysisRegionRequested.emit(int(index), (tuple(box), name))
+
+    def _region_to_layer(self, box, name: str):
+        """The window's Add as a line layer: the layer it reads (looked up
+        again: a line added at the top moves the map's layers down), the region."""
+        found = self.region_layer(box)
+        if found is not None:
+            self._region_index = found[2]
+            self.regionLayerRequested.emit(int(found[2]), tuple(box), name or "")
+
+    def show_swipe(self):
+        """The toolbar's Swipe compare (swipe_window.py): one window, kept;
+        opened again it starts afresh from the plot as it is now."""
+        if not any(getattr(s, "path", "") or getattr(s, "combine", None)
+                   for s in self._layers):
+            self._flash("Nothing to compare yet: plot some data first.")
+            return None
+        from esdtools.tools.plotter.swipe_window import SwipeWindow
+        win = self.__dict__.get("_swipe_window")
+        if win is not None:
+            try:
+                win.close()
+                win.deleteLater()
+            except RuntimeError:               # (already gone)
+                pass
+        win = self._swipe_window = SwipeWindow(self, self.window())
+        win.show()
+        win.raise_()
+        return win
 
     def show_statistics(self):
         """The toolbar's Statistics & histogram: for the layer whose tab is

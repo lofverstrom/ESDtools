@@ -11,6 +11,7 @@ A PySide6 app for mapping climate and Earth-system model data in layers: filled 
 - **Plot:** the map, with settings tabs in Projection Studio's style: **Map**, **Overlays** (markers, text, arrows, lines, polygons, rectangles, ovals and circles; cities; day and night), then one tab per layer.
 - **Projection Studio** (`src/esdtools/tools/projection_studio`) is the Plot page's map on its own, as an app of its own (`projection-studio`); the Map tab's **Open this map in Projection Studio…** starts it on the current map.
 - **Colormap Studio** (`src/esdtools/tools/colormap_studio`) opens from a filled or gridded layer's tab, or the sidebar, as a page of the window.
+- **Data Studio** (`src/esdtools/tools/data_studio`, `data-studio`) looks inside data files before plotting them: tables (CSV, text, Excel) cell by cell with their missing values, find and replace and how Plot Studio reads them; netCDF attributes, types, fill values and compression with the CF conventions' hints; subsets (variables, a region, time, levels; a point's record or a region's mean as CSV) and files joined along time; a check of every variable. The original is never changed: tidied copies are saved beside it.
 - **Sketch Studio** (`src/esdtools/tools/sketch_studio`, `sketch-studio`) draws flow diagrams, stylised arrows and shapes for figures and slides: connectors that stay attached to their shapes, block, curved and circular arrows, one-click styles, export to PNG, SVG and PDF.
 - All of them share one look and one set of controls (`src/esdtools/ui`), themed from the Settings page. How the code is laid out: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **How to** and **How to cite** are in the sidebar.
@@ -33,8 +34,8 @@ what to do when something goes wrong: [INSTALL.md](INSTALL.md).
 
 If you use ESD tools in your work, please cite it:
 
-> Lofverstrom, M. (2026). ESD tools (Version 1.0.0) [Computer software]. Zenodo.
-> https://doi.org/10.5281/zenodo.25507638
+> Lofverstrom, M. (2026). ESD tools (Version 1.1.0) [Computer software]. Zenodo.
+> https://doi.org/10.5281/zenodo.25507637
 
 The reference is also in
 [CITATION.cff](CITATION.cff) (GitHub's **Cite this repository** gives it as
@@ -95,6 +96,7 @@ Installed (`pip install -e .`, which the install scripts do), the code stays whe
 ```bash
 pip install -e .                         # then: plot-studio, projection-studio, colormap-studio,
                                          # climate-analysis, theme-builder, sketch-studio,
+                                         # data-studio,
                                          # plot-studio-apps, esdtools (all the apps)
 python -m esdtools sample_data/atm_sample.nc -v tas
 ```

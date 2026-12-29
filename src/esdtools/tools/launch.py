@@ -8,6 +8,7 @@ Start a Studio in a window of its own, sharing Plot Studio's look:
     climate-analysis
     theme-builder
     sketch-studio
+    data-studio
     esdtools-apps        (All apps: every app of the project, one tile each)
     python -m esdtools.tools.launch projection_studio
 """
@@ -53,6 +54,12 @@ def sketch_studio() -> int:
     return int(main() or 0)
 
 
+def data_studio() -> int:
+    """Data Studio (a package: tools/data_studio/app.py)."""
+    from esdtools.tools.data_studio.app import main
+    return int(main() or 0)
+
+
 def apps() -> int:
     """All apps: the project's overview (tools/apps/app.py)."""
     from esdtools.tools.apps.app import main
@@ -72,6 +79,8 @@ if __name__ == "__main__":
         sys.exit(theme_builder())
     if which == "sketch_studio":
         sys.exit(sketch_studio())
+    if which == "data_studio":
+        sys.exit(data_studio())
     if which == "apps":
         sys.exit(apps())
     sys.exit(projection_studio() if which == "projection_studio" else _run(which))

@@ -98,7 +98,7 @@ def caption(layers: Sequence[Any], specs: Sequence[Any], store,
             projection: str = "") -> str:
     """The caption for the shown layers (LayerData, in drawing order), each
     with its LayerSpec (specs[d.index]); `projection`: the map's, by name."""
-    from esdtools.app import cp_citation as cp
+    from esdtools.core import citation as cp
     parts: List[str] = []
     for d in layers:
         spec = specs[d.index] if 0 <= getattr(d, "index", -1) < len(specs) else None
@@ -110,7 +110,7 @@ def caption(layers: Sequence[Any], specs: Sequence[Any], store,
             parts.append(_sentence(sig))
     if projection:
         parts.append(_sentence(f"Map: {projection} projection"))
-    parts.append(f"Made with {cp.APP_NAME} ({cp.in_text()}).")
+    parts.append(f"Made with {cp.CITED} ({cp.in_text()}).")    # (ESD tools: what is cited)
     return " ".join(p for p in parts if p)
 
 

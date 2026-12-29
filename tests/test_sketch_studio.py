@@ -588,3 +588,20 @@ def test_drawn_path():
     q = G.drawn_path([[[0, 0], [0.5, 1], [1, 0]]], 100, 50, closed=False, smooth=True)
     assert not q.subpaths()[0][1]
     assert "C" in q.svg_d()
+
+
+def test_a_ring_that_crosses_itself_is_filled_even_odd():
+    import math
+    star = [(50 + 40 * math.cos(math.pi / 2 + k * 4 * math.pi / 5),
+             50 + 40 * math.sin(math.pi / 2 + k * 4 * math.pi / 5)) for k in range(5)]
+    assert not G.point_in_polygon((50.0, 52.0), star)        # the pentagon in the middle
+    assert G.point_in_polygon((50.0, 80.0), star)            # a point of the star
+    whole = B.combine([[star], [_rect(0, 0, 100, 100)]], "intersect")
+    assert B.region_area(whole) == pytest.approx(B.region_area([star]))
+
+
+def test_simplify_keeps_the_ends_and_the_corners():
+    from esdtools.tools.sketch_studio import controller as C
+    pts = [(0.0, 0.0), (1.0, 0.01), (2.0, 0.0), (2.0, 1.0), (2.0, 2.0)]
+    assert C.simplify(pts, 0.1) == [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)]
+    assert G.ray_exit(_rect(0, 0, 10, 10), (5.0, 5.0), (20.0, 5.0)) == (10.0, 5.0)

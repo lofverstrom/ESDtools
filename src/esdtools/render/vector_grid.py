@@ -152,37 +152,21 @@ def _regular(lon, lat, u) -> Optional[bool]:
     return abs(span - 360.0) <= 0.5 * step
 
 
-def _axis_weights(coords, q):
-    """(index of the cell's lower edge, weight of its upper edge, valid) for
-    each query along one increasing axis."""
-    n = coords.size
-    i = np.searchsorted(coords, q, side="right") - 1
-    i = np.clip(i, 0, n - 2)
-    lo, hi = coords[i], coords[i + 1]
-    with np.errstate(invalid="ignore", divide="ignore"):
-        t = (q - lo) / (hi - lo)
-    ok = np.isfinite(t) & (t >= 0.0) & (t <= 1.0)
-    return i, np.where(ok, t, 0.0), ok
-
-
 def _bilinear(wraps: bool, lon, lat, fields, qx, qy):
     """The fields at (qx, qy) (longitude, latitude), bilinear between the
     four grid points around each; NaN outside the grid or where one of
-    those four is missing."""
+    those four is missing. Borrowed: scipy.interpolate.RegularGridInterpolator
+    (method "linear")."""
+    from scipy.interpolate import RegularGridInterpolator
     if wraps:
         # The first column again, one turn on: the cell across the dateline.
         lon = np.append(lon, lon[0] + 360.0)
         fields = [np.concatenate([f, f[:, :1]], axis=1) for f in fields]
         qx = lon[0] + np.mod(qx - lon[0], 360.0)
-    i, t, ok_x = _axis_weights(lon, qx)
-    j, s, ok_y = _axis_weights(lat, qy)
-    ok = ok_x & ok_y
-    out = []
-    for f in fields:
-        val = ((1 - t) * (1 - s) * f[j, i] + t * (1 - s) * f[j, i + 1]
-               + (1 - t) * s * f[j + 1, i] + t * s * f[j + 1, i + 1])
-        out.append(np.where(ok, val, np.nan))
-    return out
+    at = np.column_stack([np.ravel(qy), np.ravel(qx)])
+    return [RegularGridInterpolator((lat, lon), np.asarray(f, float), method="linear",
+                                    bounds_error=False, fill_value=np.nan)(at)
+            .reshape(np.shape(qx)) for f in fields]
 
 
 # ---------------------------------------------------------------------------

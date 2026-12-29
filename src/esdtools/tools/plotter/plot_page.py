@@ -24,17 +24,18 @@ from typing import Any, Dict, List, Optional, Tuple
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QGridLayout, QSizePolicy, QVBoxLayout,
+    QFrame, QHBoxLayout, QLabel, QGridLayout, QScrollArea, QSizePolicy, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.core import data_model as dm
 from esdtools.core import map_bridge as mb
 from esdtools.core import timeline
 from esdtools.render import map_render
 from esdtools.tools.map_workspace.workspace import (  # noqa: F401  (elide: tests)
-    PS, SHOW_COLS, BackgroundJobs, DeckButton, MapWorkspace, _deck_field_qss, _menu_qss,
-    elide,
+    PS, SHOW_COLS, BackgroundJobs, DeckButton, MapWorkspace, _deck_danger_qss,
+    _deck_field_qss, _menu_qss, elide,
 )
 from esdtools.tools.plotter import read_ahead
 from esdtools.tools.studio_link import StudioLink
@@ -43,21 +44,102 @@ from esdtools.ui import theme as CT  # noqa: F401
 from esdtools.tools.plotter.plot_common import (
     LAYER_INFO_FONT_PX, LAYER_INFO_LINES, LAYER_INFO_LINE_H, LEVELLED, _tint, _works_out,
     export_menu,
+    load_menu,
 )
 from esdtools.tools.plotter.plot_series import SeriesPart
 from esdtools.tools.plotter.plot_held import HeldPart
 from esdtools.tools.plotter.plot_time import TimePart
 from esdtools.tools.plotter.plot_text import FigureTextPart
+from esdtools.tools.plotter.plot_snapshots import SnapshotPart
 from esdtools.tools.plotter.plot_panels import PanelPart
 
 
-class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWorkspace):
+class _TabMenuButton(QToolButton):
+    """The folded deck's open tab, as a menu: its name, its plot type muted
+    beside it, and ▾ at the right. It draws its own words (labels inside a
+    button were painted over, dark, once its menu had been open), and takes
+    no keyboard focus (the Mac's focus ring stayed round it, blue)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from esdtools.tools.map_workspace.workspace import _mix
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setFixedHeight(30)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        key = _mix(CT.SIDEBAR_TOP, "#FFFFFF", 0.07)
+        self.setStyleSheet(
+            f"QToolButton {{ background: {key}; border: 1px solid {CT.SIDEBAR_BORDER}; "
+            f"border-radius: 7px; }}"
+            f"QToolButton:hover {{ background: {CT.NAV_HOVER}; border-color: {CT.NAV_ACTIVE_TOP}; }}"
+            f"QToolButton:pressed {{ background: {CT.NAV_HOVER}; border-color: {CT.SIDEBAR_BORDER}; }}")
+        self._name_text, self._type_text, self._hidden = "", "", False
+
+    def set_tab(self, name: str, words: str = "", hidden: bool = False) -> None:
+        self._name_text = name or ""
+        self._type_text = (words or "") + (" · hidden" if hidden else "")
+        self._hidden = bool(hidden)
+        self.update()
+
+    def text(self) -> str:                     # (as a button's: tests, tips)
+        words = self._type_text
+        return self._name_text + (f"  ·  {words}" if words else "")
+
+    def paintEvent(self, event):               # noqa: N802 - Qt's name
+        """The box (the style sheet's), then the name, its plot type and ▾.
+        Borrowed: QPainter text drawing with QFontMetrics.elidedText
+        (https://doc.qt.io/qt-6/qpainter.html)."""
+        super().paintEvent(event)
+        from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen, QColor
+        p = QPainter(self)
+        try:
+            p.setRenderHint(QPainter.TextAntialiasing, True)
+            r = self.rect()
+            x, right = 10, r.width() - 26
+            bold = QFont(self.font())
+            bold.setPixelSize(DeckButton.FONT_PX)
+            bold.setWeight(QFont.Weight.DemiBold)
+            bold.setStrikeOut(self._hidden)
+            fm = QFontMetrics(bold)
+            name = fm.elidedText(self._name_text, Qt.ElideRight, max(20, min(150, right - x)))
+            p.setFont(bold)
+            p.setPen(QPen(QColor(CT.SIDEBAR_MUTED if self._hidden else CT.SIDEBAR_TEXT)))
+            p.drawText(x, 0, right - x, r.height(), Qt.AlignVCenter | Qt.AlignLeft, name)
+            x += fm.horizontalAdvance(name) + 7
+            small = QFont(self.font())
+            small.setPixelSize(12)
+            words = QFontMetrics(small).elidedText(self._type_text, Qt.ElideRight, max(0, right - x))
+            if words and right - x > 20:
+                p.setFont(small)
+                p.setPen(QPen(QColor(CT.SIDEBAR_MUTED)))
+                p.drawText(x, 0, right - x, r.height(), Qt.AlignVCenter | Qt.AlignLeft, words)
+            try:
+                from esdtools.ui import icons
+                p.drawPixmap(r.width() - 21, (r.height() - 13) // 2,
+                             icons.pixmap("chevron_down", CT.SIDEBAR_MUTED, 13))
+            except Exception:                  # noqa: BLE001
+                pass
+        finally:
+            p.end()
+
+
+class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, SnapshotPart, PanelPart,
+               MapWorkspace):
     PAGE_TITLE = "Plot"
     HAS_LAYERS = True
     STUDIO_BUTTON = True
+    #: One row of buttons in the deck: each opens its settings, and its eye
+    #: shows or hides it; LAYERS folds the deck to one line, only by hand
+    #: (it doesn't fold itself as the settings scroll: workspace.ONE_ROW_DECK).
+    ONE_ROW_DECK = True
+    #: The tabs' buttons in the deck: at most this many rows; past them the
+    #: last is "+N more ▾" (a menu of the rest), so the deck stays one height.
+    TAB_ROWS = 2
     backRequested = Signal()
     #: A layer tab's Delete layer: the window deletes that layer (asking).
     layerDeleteRequested = Signal(object)
+    #: A layer's right-click › Duplicate layer: the window adds a copy after it.
+    layerDuplicateRequested = Signal(object)
     #: A layer's vector style changed here; the Load Data form should follow.
     layerStyleChanged = Signal(int)
     #: "Load…" / "Export ▾" (the window owns the layers, so it does these).
@@ -67,6 +149,8 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
     addToFigureRequested = Signal()
     #: "Open in Climate Analysis…" in the region series: (layer index, (box, name)).
     analysisRegionRequested = Signal(int, object)
+    #: (layer index, box, region name): the region's record as a line layer.
+    regionLayerRequested = Signal(int, object, str)
     #: "Make a series…": this plot as the template of a series of figures
     #: (each month, season, step, file or level; core/series.py).
     makeSeriesRequested = Signal()
@@ -122,9 +206,14 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self._kind = "map"
 
     def _topbar_actions(self, bar: QHBoxLayout, C) -> None:
-        load_btn = C.ghost_button("Load", lambda: self.openStateRequested.emit(""),
+        load_btn = C.ghost_button("Load  ▾", None,
                                   "Load a saved plot: a Plot Studio plot (.pstudio), or a "
-                                  "Python script or notebook (read for the plot it makes)")
+                                  "Python script or notebook (read for the plot it makes); "
+                                  "or start from an example")
+        load_btn.setMenu(load_menu(load_btn, self.openStateRequested.emit))
+        load_btn.setStyleSheet(load_btn.styleSheet()
+                               + "QPushButton::menu-indicator { image: none; width: 0; }")
+        self.load_btn = load_btn
         # One Export menu: the whole plot, in either format, and the map's own code.
         export_btn = C.ghost_button("Export  ▾", None,
                                     "Export the whole plot (layers, map, figure) as a "
@@ -236,6 +325,14 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self.layer_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.layer_info.setStyleSheet(f"color: {PS['MUTED']}; font-size: {LAYER_INFO_FONT_PX}px;"
                                       " padding: 0 4px;")
+        # A right-click on a layer's line: its settings, Rename…, Delete layer….
+        #: Each line's layer (its index in _layers), or None (a line of notes).
+        self._info_rows: List[Optional[int]] = []
+        try:
+            self.layer_info.setContextMenuPolicy(Qt.CustomContextMenu)
+            self.layer_info.customContextMenuRequested.connect(self._layer_info_menu)
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            pass
         # More than LAYER_INFO_LINES lines: they scroll (a long list of layers
         # mustn't push the map up).
         from PySide6.QtWidgets import QScrollArea
@@ -251,6 +348,8 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self.layer_info_scroll.viewport().setAutoFillBackground(False)
         self.layer_info.setAutoFillBackground(False)
         self.layer_info_scroll.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        # Snapshots (plot_snapshots.py), under the time bar: shown once there is one.
+        self._build_snapshot_strip(map_col)
         # The status line between the time bar and the layer list, so the
         # list sits at the very bottom of the window, under the map.
         status_row = getattr(self, "_status_row", None)
@@ -274,11 +373,18 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
     def _build_deck_top(self, lay: QVBoxLayout) -> bool:
         """The top of the deck: what is drawn (the map, the overlays, each
         ready layer, switched on or off, and how much detail)."""
-        head = QHBoxLayout()
+        # The title bar (fold, the open tab, To top: the same open or folded);
+        # folded, one row under it (Show, Lock, Reset) instead of the rest.
+        self._folded = False
+        self._strip = self._build_strip()
+        lay.addWidget(self._title_bar)
+        lay.addWidget(self._strip)
+        self._strip.setVisible(False)
+        # All / None and the detail: in the first row, after LAYERS (open only).
+        self._deck_head = QWidget()
+        head = QHBoxLayout(self._deck_head)
+        head.setContentsMargins(0, 0, 0, 0)
         head.setSpacing(6)
-        head.addWidget(self._deck_label(
-            "SHOW LAYERS", "What is drawn. A hidden layer keeps its settings, and is left "
-                           "out of saved figures too."))
         head.addStretch(1)
         self._all_btn = self._none_btn = None
         if self.S is not None:
@@ -314,21 +420,510 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             self.stride_field.setStyleSheet(_deck_field_qss())
             self.stride_field.valueEdited.connect(self._on_stride)
             head.addWidget(self.stride_field)
-        lay.addLayout(head)
-        self._chip_grid = QGridLayout()
+        self._title_bar.layout().addWidget(self._deck_head, 1)
+        # The Show layers buttons: kept (All, None and the window use them)
+        # but not shown: each Settings for button's eye shows or hides it.
+        self._chip_box = QWidget()
+        self._chip_grid = QGridLayout(self._chip_box)
+        self._chip_grid.setContentsMargins(0, 0, 0, 0)
         self._chip_grid.setHorizontalSpacing(6)
         self._chip_grid.setVerticalSpacing(6)
         for c in range(SHOW_COLS):
             self._chip_grid.setColumnStretch(c, 1)     # equal columns
-        lay.addLayout(self._chip_grid)
+        lay.addWidget(self._chip_box)
+        self._chip_box.setVisible(not self.ONE_ROW_DECK)
+        self._grid_after = self._chip_box      # (the Settings for buttons go here)
         self._show_note = QLabel()
         self._show_note.setWordWrap(True)
         self._show_note.setStyleSheet(f"color: {CT.SIDEBAR_MUTED}; font-size: 12px; "
                                       "background: transparent;")
         lay.addWidget(self._show_note)
+        self._shape_box = QWidget()
+        shape = QVBoxLayout(self._shape_box)
+        shape.setContentsMargins(0, 0, 0, 0)
         if self.S is not None:
-            lay.addLayout(self._build_shape_row())
+            row = self._build_shape_row()
+            row.addSpacing(6)
+            self._reset_slot = row             # (the deck's Reset: workspace)
+            shape.addLayout(row)
+        else:
+            self._reset_slot = QHBoxLayout()
+            shape.addLayout(self._reset_slot)
+        lay.addWidget(self._shape_box)
+        lay.addLayout(self._find_row)          # (last: the search, To top)
         return True
+
+    # -- folding the deck: by hand (LAYERS, To top) ------------------------------------
+    def _fold_button(self, folded: bool) -> QWidget:
+        """▾ LAYERS (▸ when folded): the round fold button the settings' boxes
+        have (ui/controls.Card), in the deck's colors, and the word; either
+        folds the deck, or opens it."""
+        from PySide6.QtWidgets import QPushButton
+        from esdtools.tools.map_workspace.workspace import _mix
+        from esdtools.ui import studio_theme as ST
+        box = QWidget()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        tip = ("Open the layers again" if folded else
+               "Fold the layers, for more room for the settings below")
+        chev = QPushButton()
+        chev.setFixedSize(ST.FOLD_BTN, ST.FOLD_BTN)
+        chev.setCursor(Qt.PointingHandCursor)
+        chev.setFocusPolicy(Qt.NoFocus)
+        chev.setToolTip(tip)
+        chev.setStyleSheet(
+            f"QPushButton {{ background: {_mix(CT.SIDEBAR_TOP, '#FFFFFF', 0.07)}; "
+            f"border: 1px solid {CT.SIDEBAR_BORDER}; border-radius: {ST.FOLD_BTN // 2}px; "
+            f"padding: 0; }}"
+            f"QPushButton:hover {{ background: {CT.NAV_HOVER}; border-color: {CT.NAV_ACTIVE_TOP}; }}")
+        try:
+            from PySide6.QtCore import QSize
+            from esdtools.ui import icons
+            chev.setIcon(icons.icon("chevron_right" if folded else "chevron_down",
+                                    CT.SIDEBAR_TEXT, 14))
+            chev.setIconSize(QSize(14, 14))
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            chev.setText("\u25B8" if folded else "\u25BE")
+        chev.clicked.connect(lambda _c=False: self.toggle_deck_fold())
+        row.addWidget(chev, 0, Qt.AlignVCenter)
+        word = QToolButton()
+        word.setText("LAYERS")
+        word.setCursor(Qt.PointingHandCursor)
+        word.setFocusPolicy(Qt.NoFocus)
+        word.setToolTip(tip)
+        word.setStyleSheet(
+            f"QToolButton {{ color: {CT.SIDEBAR_MUTED}; background: transparent; border: 0; "
+            f"font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 2px 2px 0 0; }}"
+            f"QToolButton:hover {{ color: {CT.SIDEBAR_TEXT}; }}")
+        word.clicked.connect(lambda _c=False: self.toggle_deck_fold())
+        row.addWidget(word, 0, Qt.AlignVCenter)
+        box._esd_chev, box._esd_word = chev, word
+        return box
+
+    def _show_fold_state(self, folded: bool) -> None:
+        """The title bar's fold arrow: down while open, right while folded."""
+        box = getattr(self, "_fold_btn", None)
+        chev = getattr(box, "_esd_chev", None)
+        if chev is None:
+            return
+        tip = ("Open the layers again" if folded else
+               "Fold the layers, for more room for the settings below")
+        for w in (chev, box._esd_word):
+            w.setToolTip(tip)
+        try:
+            from PySide6.QtCore import QSize
+            from esdtools.ui import icons
+            chev.setIcon(icons.icon("chevron_right" if folded else "chevron_down",
+                                    CT.SIDEBAR_TEXT, 14))
+            chev.setIconSize(QSize(14, 14))
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            chev.setText("\u25B8" if folded else "\u25BE")
+
+    def _build_strip(self) -> QWidget:
+        """The deck's first row (self._title_bar): ▾ LAYERS (▸ folded), then
+        open, All / None and the detail (_build_deck_top puts them in); folded,
+        the open tab as a menu (its name and plot type: pick another). Its last
+        row (self._find_row), open or folded: the search box and To top (the
+        settings back to the top, and the deck open). And the folded deck's
+        row (returned): Show (a toggle: lit while it is shown), its Lock (lit
+        while locked) and its Reset (every setting back to its default, after
+        asking)."""
+        from esdtools.tools.map_workspace.workspace import _mix
+        self._title_bar = QWidget()
+        top = QHBoxLayout(self._title_bar)
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(8)
+        self._fold_btn = self._fold_button(folded=False)
+        top.addWidget(self._fold_btn)
+        self._strip_open = _TabMenuButton()
+        self._strip_open.clicked.connect(lambda _c=False: self._strip_menu())
+        top.addWidget(self._strip_open, 1)
+        self._strip_open.setVisible(False)     # (folded only)
+        # The last row: the open tab's search box (_place_search), To top at its right.
+        self._find_row = QHBoxLayout()
+        self._find_row.setContentsMargins(0, 2, 0, 0)
+        self._find_row.setSpacing(8)
+        self._deck_find = QVBoxLayout()
+        self._deck_find.setContentsMargins(0, 0, 0, 0)
+        self._find_row.addLayout(self._deck_find, 1)
+        self._strip_top_slot = self._find_row  # (To top goes here, at the right)
+        strip = QWidget()
+        rows = QVBoxLayout(strip)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(8)
+        low = QHBoxLayout()
+        low.setSpacing(8)
+        # Show: one toggle, lit while the open tab's thing is shown.
+        from PySide6.QtWidgets import QPushButton
+        self._strip_show = QPushButton("Show")
+        self._strip_show.setCheckable(True)
+        self._strip_show.setCursor(Qt.PointingHandCursor)
+        self._strip_show.setFixedHeight(32)
+        self._strip_show.clicked.connect(lambda on=False: self._strip_set_shown(bool(on)))
+        low.addWidget(self._strip_show, 1)
+        self._strip_switch = self._strip_show  # (shown only for what can be hidden)
+        self._strip_top = QPushButton("To top")
+        self._strip_top.setCursor(Qt.PointingHandCursor)
+        self._strip_top.setFixedHeight(30)
+        self._strip_top.setToolTip("Back to the top of the open tab's settings (and the "
+                                   "layers open again, if folded)")
+        self._strip_top.setStyleSheet(
+            f"QPushButton {{ background: {_mix(CT.SIDEBAR_TOP, '#FFFFFF', 0.07)}; "
+            f"color: {CT.SIDEBAR_TEXT}; border: 1px solid {CT.SIDEBAR_BORDER}; border-radius: 7px; "
+            f"padding: 0 10px; font-size: {DeckButton.FONT_PX}px; font-weight: 500; }}"
+            f"QPushButton:hover {{ background: {CT.NAV_HOVER}; border-color: {CT.NAV_ACTIVE_TOP}; }}")
+        self._icon_on(self._strip_top, "to_top", CT.SIDEBAR_TEXT)
+        self._strip_top.clicked.connect(lambda _c=False: self.settings_to_top())
+        self._strip_top_slot.addWidget(self._strip_top, 0)
+        # Lock: the open tab's own Lock (Lock map, Lock overlays, Lock layer), lit while locked.
+        self._strip_lock = QPushButton("Lock layer")
+        self._strip_lock.setCheckable(True)
+        self._strip_lock.setCursor(Qt.PointingHandCursor)
+        self._strip_lock.setFixedHeight(32)
+        self._strip_lock.clicked.connect(lambda _c=False: self._strip_toggle_lock())
+        low.addWidget(self._strip_lock, 1)
+        # Reset all: the open tab's Reset (every setting back, after asking), red.
+        self._strip_reset = QPushButton("Reset all")
+        self._strip_reset.setCursor(Qt.PointingHandCursor)
+        self._strip_reset.setFixedHeight(32)
+        self._strip_reset.setStyleSheet(_deck_danger_qss())
+        try:
+            from esdtools.ui.hover_icon import HoverIcon
+            from esdtools.ui import theme as UT
+            HoverIcon(self._strip_reset, "rotate", _mix(UT.DANGER, "#FFFFFF", 0.3), "#FFFFFF")
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            pass
+        self._strip_reset.clicked.connect(lambda _c=False: self._reset_open_tab())
+        low.addWidget(self._strip_reset, 1)
+        rows.addLayout(low)
+        return strip
+
+    def _finders(self) -> list:
+        """Each settings tab's search (ui/finder), with its tab."""
+        out = []
+        for panel in [getattr(self, "map_panel", None), getattr(self, "overlay_panel", None),
+                      getattr(self, "figure_panel", None), *getattr(self, "_panels", [])]:
+            if panel is None or (hasattr(panel, "is_built") and not panel.is_built()):
+                continue                       # (a tab left for later: not built here)
+            finder = getattr(getattr(panel, "folds", None), "finder", None)
+            if finder is not None and getattr(finder, "bar_layout", None) is not None:
+                out.append((panel, finder))
+        return out
+
+    def _place_search(self) -> None:
+        """The open tab's search box at the bottom of the deck, open or folded,
+        To top at its right (each tab's own box: back in its tab when another
+        is open). The bars it was pinned in over the boxes (ui/finder) are
+        hidden: the deck is the dark part alone, the tabs' top rows scroll
+        with their boxes."""
+        slot = getattr(self, "_deck_find", None)
+        if slot is None:
+            return
+        open_tab = self.tabs.currentWidget()
+        for panel, finder in self._finders():
+            if panel is open_tab:
+                if slot.indexOf(finder.box) < 0:
+                    slot.addWidget(finder.box)
+            elif finder.bar_layout.indexOf(finder.box) < 0:
+                finder.bar_layout.addWidget(finder.box)
+            finder.bar.setVisible(False)
+
+    @staticmethod
+    def _icon_on(button, name: str, color: str, size: int = 14) -> None:
+        try:
+            from PySide6.QtCore import QSize
+            from esdtools.ui import icons
+            button.setIcon(icons.icon(name, color, size))
+            button.setIconSize(QSize(size, size))
+            if hasattr(button, "setToolButtonStyle"):
+                button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            pass
+
+    def _style_switch(self, shown: bool) -> None:
+        """Show: lit (and an open eye) while shown; unlit, a crossed-out eye, while hidden."""
+        btn = self._strip_show
+        btn.blockSignals(True)
+        btn.setChecked(bool(shown))
+        btn.blockSignals(False)
+        color = "#FFFFFF" if shown else CT.SIDEBAR_MUTED
+        from esdtools.tools.map_workspace.workspace import _mix
+        btn.setStyleSheet(
+            f"QPushButton {{ background: {CT.NAV_ACTIVE if shown else _mix(CT.SIDEBAR_TOP, '#FFFFFF', 0.07)}; "
+            f"color: {color}; border: 1px solid {CT.NAV_ACTIVE if shown else CT.SIDEBAR_BORDER}; "
+            f"border-radius: 7px; padding: 0 10px; font-size: {DeckButton.FONT_PX}px; "
+            f"font-weight: 600; }}"
+            f"QPushButton:hover {{ border-color: {CT.NAV_ACTIVE_TOP}; }}")
+        self._icon_on(btn, "eye" if shown else "eye_off", color)
+
+    def _style_strip_lock(self, chip) -> None:
+        """The folded deck's Lock: the tab's lock's words (Lock map, Lock layer
+        ...), lit with a white padlock while locked."""
+        from esdtools.tools.map_workspace.workspace import _mix
+        locked = bool(chip.isChecked())
+        words = chip.text().replace("&", "") or "Lock"
+        btn = self._strip_lock
+        btn.setText(words)
+        btn.blockSignals(True)
+        btn.setChecked(locked)
+        btn.blockSignals(False)
+        color = "#FFFFFF" if locked else CT.SIDEBAR_TEXT
+        btn.setStyleSheet(
+            f"QPushButton {{ background: {CT.NAV_ACTIVE if locked else _mix(CT.SIDEBAR_TOP, '#FFFFFF', 0.07)}; "
+            f"color: {color}; border: 1px solid {CT.NAV_ACTIVE if locked else CT.SIDEBAR_BORDER}; "
+            f"border-radius: 7px; padding: 0 10px; font-size: {DeckButton.FONT_PX}px; "
+            f"font-weight: {600 if locked else 500}; }}"
+            f"QPushButton:hover {{ border-color: {CT.NAV_ACTIVE_TOP}; }}")
+        self._icon_on(btn, "lock", color)
+        btn.setToolTip(f"{words}: its settings can't be changed until unlocked"
+                       if not locked else "Locked: click to unlock")
+
+    def _strip_toggle_lock(self) -> None:
+        w = self.tabs.currentWidget()
+        if getattr(w, "lock_chip", None) is not None:
+            self.toggle_lock(w)
+        self._refresh_strip()
+
+    def _strip_set_shown(self, on: bool) -> None:
+        """Show or Hide (the folded deck's switch): the open tab's layer, or
+        the Map or Overlays."""
+        eye = self._deck_eye(self.tabs.currentWidget())
+        if eye is not None and bool(eye[0]) != bool(on):
+            eye[1]()
+        self._refresh_strip()
+
+    def _strip_menu(self) -> None:
+        """The open tab's menu: pick another tab, the deck staying folded."""
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self._strip_open)
+        menu.setStyleSheet(_menu_qss())
+        current = self.tabs.currentIndex()
+        for i in range(self.tabs.count()):
+            if hasattr(self.tabs, "tab_shown") and not self.tabs.tab_shown(i):
+                continue
+            words = self.tabs.tab_subtitle(self.tabs.widget(i)) if hasattr(
+                self.tabs, "tab_subtitle") else ""
+            text = self.tabs.tabText(i) + (f"  ·  {words}" if words else "")
+            act = menu.addAction(text)
+            act.setCheckable(True)
+            act.setChecked(i == current)
+            act.triggered.connect(lambda _c=False, k=i: self._strip_pick(k))
+        menu.exec(self._strip_open.mapToGlobal(self._strip_open.rect().bottomLeft()))
+
+    def _strip_pick(self, index: int) -> None:
+        """A tab picked from the folded deck's menu: the deck stays folded
+        (LAYERS or To top opens it)."""
+        self.tabs.setCurrentIndex(index)
+        self._refresh_strip()
+
+    def settings_to_top(self) -> None:
+        """To top: the open tab's settings scrolled back to the top, and the
+        deck open again."""
+        bar = self._settings_scroll()
+        if bar is not None:
+            try:
+                bar.setValue(0)
+            except Exception:                  # noqa: BLE001
+                pass
+        self.set_deck_folded(False)
+
+    def deck_folded(self) -> bool:
+        return bool(getattr(self, "_folded", False))
+
+    def set_deck_folded(self, on: bool) -> None:
+        """Fold the deck to its one line, or open it (by hand only: LAYERS, To
+        top). The open tab's settings stay where they are on screen (scrolled
+        by as much as the deck gives back or takes), unless at their top."""
+        if not hasattr(self, "_strip"):
+            return
+        on = bool(on)
+        start = self._settings_place() if on != bool(self._folded) else None
+        self._folded = on
+        for part in (self._deck_head, self._shape_box, self.tabs.grid):
+            part.setVisible(not on)
+        if self._show_note is not None:
+            self._show_note.setVisible(not on and bool(self._show_note.text()))
+        self._strip.setVisible(on)
+        self._strip_open.setVisible(on)        # (open: All, None and the detail there)
+        self._show_fold_state(on)
+        self._refresh_strip()
+        if start is not None:
+            self._keep_settings_put(start)
+
+    def _settings_place(self):
+        """Before the deck changes: the open tab's settings (their scroll bar,
+        its value, where they start on screen). None: at their top, not shown,
+        or a stand-in Qt."""
+        try:
+            from PySide6.QtCore import QPoint
+            bar = self._settings_scroll()
+            if bar is None or int(bar.value()) <= 0:
+                return None
+            area = bar.parentWidget()
+            while area is not None and not isinstance(area, QScrollArea):
+                area = area.parentWidget()
+            if area is None or not area.isVisible():
+                return None
+            port = area.viewport()
+            return {"bar": bar, "port": port, "value": int(bar.value()),
+                    "top": port.mapTo(self, QPoint(0, 0)).y()}
+        except Exception:                      # noqa: BLE001 - (a stand-in Qt)
+            return None
+
+    def _keep_settings_put(self, start) -> None:
+        """The settings start higher (lower) on screen now: scrolled by as
+        much, so the boxes stay where they were (nothing jumps under the deck,
+        e.g. Gridded, Filled, Contour)."""
+        try:
+            from PySide6.QtCore import QCoreApplication, QEvent, QPoint
+            port, bar = start["port"], start["bar"]
+            # Laid out now, not at the next paint, so no frame is drawn half way
+            # (a few rounds: one widget laid out can ask its parent to be too).
+            for _ in range(4):
+                QCoreApplication.sendPostedEvents(None, QEvent.LayoutRequest)
+            moved = start["top"] - port.mapTo(self, QPoint(0, 0)).y()
+            bar.setValue(max(0, min(int(bar.maximum()), start["value"] - moved)))
+        except Exception:                      # noqa: BLE001
+            pass
+
+    def toggle_deck_fold(self) -> None:
+        self.set_deck_folded(not self.deck_folded())
+
+    def _refresh_strip(self) -> None:
+        """The folded deck's rows for the tab that is open now (and each tab's
+        Show beside its Lock)."""
+        if not hasattr(self, "_strip_open"):
+            return
+        self._sync_show_chips()
+        w = self.tabs.currentWidget()
+        i = self.tabs.currentIndex()
+        name = self.tabs.tabText(i) if 0 <= i < self.tabs.count() else ""
+        words = self.tabs.tab_subtitle(w) if hasattr(self.tabs, "tab_subtitle") else ""
+        eye = self._deck_eye(w)
+        hidden = eye is not None and not eye[0]
+        self._strip_open.set_tab(name, words, hidden)
+        self._strip_open.setToolTip(f"{name}{f' ({words})' if words else ''}: "
+                                    "pick another, the layers staying folded")
+        self._strip_show.setVisible(eye is not None)
+        if eye is not None:
+            self._style_switch(bool(eye[0]))
+            self._strip_show.setToolTip(
+                f"{name} is shown: click to hide it (it keeps its settings, and is left out "
+                "of saved figures)" if eye[0] else f"{name} is hidden: click to show it")
+        chip = getattr(w, "lock_chip", None)
+        self._strip_lock.setVisible(chip is not None)
+        if chip is not None:
+            self._style_strip_lock(chip)
+        reset = getattr(self, "tab_reset_btn", None)
+        can = bool(reset is None or reset.isEnabled())
+        # The open tab's Reset, named as the deck's is: Reset map, Reset Layer 1 ...
+        what = name if getattr(w, "layer", None) is not None else name.lower()
+        full = f"Reset {what}" if what else "Reset"
+        self._strip_reset.setText(elide(full, DeckButton.FONT_PX, 100))
+        self._strip_reset.setToolTip(
+            f"{full}: every setting back to its default (you are asked first)"
+            if can else "Nothing to reset here (or it is locked)")
+        self._place_search()
+        self._strip_reset.setEnabled(can)
+
+    # -- Show beside each tab's Lock (its heading row) ----------------------------------
+    def _add_show_chips(self) -> None:
+        """A Show toggle beside each tab's Lock (Map on a map, Overlays, each
+        layer): lit while it is shown; the same as its button's eye above."""
+        from esdtools.ui import controls as UC
+        for panel in [self.map_panel, getattr(self, "overlay_panel", None), *self._panels]:
+            if panel is None or "show_chip" in getattr(panel, "__dict__", {}):
+                continue
+            head = panel.__dict__.get("_head_row")
+            lock = panel.__dict__.get("lock_chip")
+            if head is None or lock is None:
+                continue
+            chip = UC.ToggleChip("Show", True, "", height=28)
+            chip.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            chip.clicked.connect(lambda on=False, p=panel: self._panel_show(p, bool(on)))
+            at = head.indexOf(lock)
+            head.insertWidget(at if at >= 0 else head.count(), chip, 0, Qt.AlignTop)
+            panel.show_chip = chip
+        self._sync_show_chips()
+
+    def _panel_show(self, panel, on: bool) -> None:
+        eye = self._deck_eye(panel)
+        if eye is not None and bool(eye[0]) != bool(on):
+            eye[1]()
+        self._refresh_strip()
+
+    def _sync_show_chips(self) -> None:
+        """Each tab's Show as its thing is: lit (an open eye) while shown."""
+        for panel in [self.map_panel, getattr(self, "overlay_panel", None), *self._panels]:
+            chip = getattr(panel, "__dict__", {}).get("show_chip") if panel is not None else None
+            if chip is None:
+                continue
+            eye = self._deck_eye(panel)
+            chip.setVisible(eye is not None)
+            if eye is None:
+                continue
+            shown = bool(eye[0])
+            chip.set_checked_silent(shown)
+            chip.setToolTip("Shown: click to hide it (it keeps its settings, and is left out of "
+                            "saved figures); the eye on its button above does the same"
+                            if shown else "Hidden: click to show it again")
+            try:
+                from PySide6.QtCore import QSize
+                from esdtools.ui import icons
+                chip.setIcon(icons.chip_icon("eye" if shown else "eye_off", 15))
+                chip.setIconSize(QSize(15, 15))
+            except Exception:                  # noqa: BLE001 - (a stand-in Qt)
+                pass
+
+    def _strip_toggle(self) -> None:
+        eye = self._deck_eye(self.tabs.currentWidget())
+        if eye is not None:
+            self._strip_set_shown(not eye[0])
+
+    def _deck_eye(self, widget):
+        """(shown, toggle) for the Map (on a map), the Overlays, or a layer."""
+        if widget is None:
+            return None
+        if widget is self.map_panel and getattr(self, "_kind", "map") == "map":
+            return self._show_map, lambda: self.set_map_visible(not self._show_map)
+        if widget is getattr(self, "overlay_panel", None):
+            return self._show_overlays, lambda: self.set_overlays_visible(not self._show_overlays)
+        layer = getattr(widget, "layer", None)
+        index = next((k for k, other in enumerate(self._layers) if other is layer), None)
+        if index is None:
+            return None
+        return (bool(layer.visible),
+                lambda i=index: self.set_layer_visible(i, not self._layers[i].visible))
+
+    def _settings_scroll(self, widget=None):
+        """The scroll bar of a tab's settings (the open tab's), or None."""
+        widget = widget if widget is not None else self.tabs.currentWidget()
+        if widget is None:
+            return None
+        area = widget if isinstance(widget, QScrollArea) else None
+        if area is None:
+            # The tab's own scroll area: the tallest in it (the Map tab holds
+            # smaller ones too, such as lists, which aren't its settings).
+            try:
+                areas = list(widget.findChildren(QScrollArea))
+            except Exception:                  # noqa: BLE001 - (a stand-in Qt)
+                areas = []
+            try:
+                areas.sort(key=lambda a: -a.height())
+            except Exception:                  # noqa: BLE001
+                pass
+            area = areas[0] if areas else None
+        bar = getattr(area, "verticalScrollBar", None)
+        return bar() if callable(bar) else None
+
+    def _on_tab_changed(self, _index: int = -1) -> None:
+        """Another tab open: the folded deck's rows and the search box are its."""
+        self._refresh_strip()
+
+    def update_tab_reset(self) -> None:
+        super().update_tab_reset()
+        self._refresh_strip()
 
     # -- the figure's shape (width : height) ------------------------------------------
     #: The numbers the Shape fields start with (a usual widescreen shape).
@@ -342,7 +937,7 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         row = QHBoxLayout()
         row.setSpacing(6)
         row.addWidget(self._deck_label(
-            "ASPECT RATIO", "Width to height. Auto: the figure fills the space it has (the "
+            "ASPECT" if self.ONE_ROW_DECK else "ASPECT RATIO", "Aspect ratio: width to height. Auto: the figure fills the space it has (the "
                      "boxes show the ratio that gives, in grey). Numbers "
                      "(e.g. 2 : 1): a map's figure takes that shape; a Section's, "
                      "Hovmöller's or line's plot does (its titles, axis titles and "
@@ -445,6 +1040,13 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             self.tabs.setTabVisible(1, False)
 
     def _finish_build(self) -> None:
+        # The deck folds as the open tab's settings scroll (set_deck_folded):
+        # the tab open at the start (the Map) too, not only after a change.
+        self.tabs.max_rows = self.TAB_ROWS
+        self.tabs._refresh()
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        QTimer.singleShot(0, self._on_tab_changed)
+        QTimer.singleShot(0, self._add_show_chips)
         self.colormap_host = StudioLink("colormap_studio", "Colormap Studio",
                                         "colormap_plugin.py", self)
         self.colormap_host.received.connect(self._on_colormap)
@@ -455,12 +1057,14 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self.projection_host.received.connect(self._on_projection)
         self.projection_host.message.connect(self._flash)
         self._rebuild_chips()
+        self._add_caption_card()               # (the Map tab's Caption: plot_text.py)
         # Undo starts once there are layers to show (set_layers).
 
     def _on_studio_requested(self):
         self.open_projection_studio()
 
     def _before_draw(self) -> None:
+        self.caption_soon()                    # (the caption follows the plot)
         if self.map_panel is not None and hasattr(self.map_panel, "set_order_state"):
             self.map_panel.set_order_state(self._order_state())
         self._update_kind()
@@ -477,7 +1081,8 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         out.update(thin=self._thin, stride=self._stride,
                    section=fp.section() if fp is not None else {},
                    section_titles=fp.titles() if fp is not None else {},
-                   aspect=list(self.aspect()) if self.aspect() else None)
+                   aspect=list(self.aspect()) if self.aspect() else None,
+                   caption=self.caption_state())     # ("": written for you)
         return out
 
     def _apply_figure_extra(self, figure: Dict[str, Any], opts: Dict[str, Any]) -> None:
@@ -490,9 +1095,142 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             self.figure_panel.set_values(figure.get("section_titles") or {},
                                          figure.get("section") or {})
         self.set_aspect(figure.get("aspect"), record=False)
+        self.set_caption_state(figure.get("caption") or "")
 
     #: The top bar's reset, beside "Plot".
     RESET_WORDS = "Reset plot"
+
+    # -- a layer's right-click menu: in the deck, and on its line under the map -------
+    def delete_layer(self, index: int) -> None:
+        """Delete layer… (a right-click): Load Data's Delete layer, which asks first."""
+        if 0 <= index < len(self._layers):
+            self.layerDeleteRequested.emit(self._layers[index])
+
+    def _layer_menu_actions(self, menu, index: int, open_settings: bool = False,
+                            delete: bool = True) -> None:
+        """A layer's right-click actions (its settings, Rename…, … and, set
+        apart at the end, Delete layer…: `delete` False leaves it for later)."""
+        layer = self._layers[index]
+        panel = next((p for p in self._panels if getattr(p, "layer", None) is layer), None)
+        if open_settings and panel is not None:
+            act = menu.addAction(f"Settings for {layer.name}")
+            act.triggered.connect(lambda _c=False, p=panel: self.tabs.setCurrentWidget(p))
+        act = menu.addAction("Rename…")
+        act.setToolTip("Give this layer a name of its own: its buttons here and its "
+                       "entry on Load Data change with it")
+        act.triggered.connect(lambda _c=False, i=index: self.ask_rename(i))
+        place = self.stack_place(panel) if panel is not None else None
+        if place is not None:
+            n, total = place
+            for words, target, can in (("Bring to top", 0, n > 1),
+                                       ("Send to bottom", -1, n < total)):
+                act = menu.addAction(words)
+                act.setEnabled(can)
+                act.setToolTip("Draw this layer over (under) every other layer")
+                act.triggered.connect(lambda _c=False, p=panel, t=target:
+                                      self.move_to_place(p, t))
+        act = menu.addAction("Copy style to…")
+        act.setEnabled(len(self._layers) > 1)
+        act.setToolTip("Give other layers this one's look, box by box (Colormap, Levels, "
+                       "Colorbar ...)")
+        act.triggered.connect(lambda _c=False, i=index: self.ask_copy_style(i))
+        act = menu.addAction("Duplicate layer")
+        act.setToolTip("The same data again, with this layer's style, as a new layer after "
+                       "it (e.g. filled colors and contour lines of one field)")
+        act.triggered.connect(lambda _c=False, sp=layer: self.layerDuplicateRequested.emit(sp))
+        if delete:
+            self._add_delete(menu, index)
+
+    def _add_delete(self, menu, index: int) -> None:
+        """Delete layer…, last, after a divider (away from the others: not
+        clicked by mistake); greyed while the layer is locked."""
+        from esdtools.ui import locks
+        layer = self._layers[index]
+        panel = next((p for p in self._panels if getattr(p, "layer", None) is layer), None)
+        menu.addSeparator()
+        act = menu.addAction(f"Delete {layer.name}…")
+        locked = panel is not None and locks.is_locked(panel)
+        act.setEnabled(not locked)
+        act.setToolTip("Unlock it first" if locked else
+                       "Delete this layer from the plot, as Load Data's Delete layer "
+                       "(you are asked first)")
+        act.triggered.connect(lambda _c=False, i=index: self.delete_layer(i))
+
+    def _kind_of(self, index: int) -> str:
+        layer = self._layers[index]
+        panel = next((p for p in self._panels if getattr(p, "layer", None) is layer), None)
+        return getattr(panel, "kind", None) or layer.plot_type
+
+    def ask_copy_style(self, index: int) -> None:
+        """Copy style to… (a layer's right-click): the layers and boxes asked for."""
+        from esdtools.app.copy_style_dialog import CopyStyleDialog
+        kinds = [self._kind_of(i) for i in range(len(self._layers))]
+        dialog = CopyStyleDialog(index, self._layers, kinds, self)
+        if dialog.exec() and dialog.chosen() is not None:
+            targets, parts = dialog.chosen()
+            self.copy_style(index, targets, parts)
+
+    def copy_style(self, index: int, targets, parts) -> int:
+        """Layer `index`'s settings in the boxes `parts` given to the layers
+        `targets` (only what each has); one step of Undo. How many changed."""
+        from esdtools.tools.plotter import layer_changes as lc
+        src = self._layers[index]
+        done = 0
+        for i in targets:
+            if i == index or not 0 <= i < len(self._layers):
+                continue
+            dst = self._layers[i]
+            if lc.copy_style(self._kind_of(index), src.settings, self._kind_of(i),
+                             dst.settings, list(parts)):
+                done += 1
+        if done:
+            for p in self._panels:
+                p.reload()
+            self._push_content()
+            self._refresh_stacks()
+            self.tabs._refresh()
+        return done
+
+    def info_row_at(self, y: float, x: float = 4.0) -> Optional[int]:
+        """The layer (its index) whose line under the map is at (x, y) in the
+        list's coordinates, or None."""
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QTextDocument
+        label = self.layer_info
+        doc = QTextDocument()
+        doc.setDefaultFont(label.font())
+        doc.setDocumentMargin(0)
+        doc.setHtml(label.text())
+        r = label.contentsRect()
+        doc.setTextWidth(max(10, r.width() - 8))               # (its 4 px padding each side)
+        if not 0 <= y - r.y() <= doc.size().height():          # (under the last line)
+            return None
+        pos = doc.documentLayout().hitTest(QPointF(x - r.x() - 4, y - r.y()), Qt.FuzzyHit)
+        if pos < 0:
+            return None
+        line = doc.toPlainText()[:pos].count("\u2028") + doc.toPlainText()[:pos].count("\n")
+        rows = self._info_rows
+        return rows[line] if 0 <= line < len(rows) else None
+
+    def _layer_info_menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+        index = self.info_row_at(pos.y(), pos.x())
+        menu = QMenu(self.layer_info)
+        layer_line = index is not None and 0 <= index < len(self._layers)
+        if layer_line:
+            self._layer_menu_actions(menu, index, open_settings=True, delete=False)
+            menu.addSeparator()
+        copy_act = menu.addAction("Copy these lines")
+        copy_act.triggered.connect(self._copy_layer_info)
+        if layer_line:
+            self._add_delete(menu, index)              # (last, after a divider)
+        menu.exec(self.layer_info.mapToGlobal(pos))
+
+    def _copy_layer_info(self) -> None:
+        from PySide6.QtGui import QGuiApplication, QTextDocument
+        doc = QTextDocument()
+        doc.setHtml(self.layer_info.text())
+        QGuiApplication.clipboard().setText(doc.toPlainText())
 
     def _delete_open_layer(self) -> None:
         """The top bar's Delete layer: the layer whose tab is open (Load
@@ -512,6 +1250,7 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             if hasattr(panel, "reset_all"):
                 panel.reset_all(ask=False)
         self.set_aspect(None, record=False)
+        self.set_caption_state("")             # (written for you again)
 
     def _after_state_applied(self) -> None:
         self._rebuild_chips()
@@ -524,6 +1263,9 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
                            "vector_style": layer.vector_style,
                            "visible": layer.visible} for layer in self._layers]
         return snap
+
+    def _history_layer_names(self) -> List[str]:
+        return [layer.name for layer in self._layers]
 
     def _restore_extra(self, snap: Dict[str, Any]) -> None:
         for layer, saved in zip(self._layers, snap.get("layers", []), strict=False):
@@ -711,12 +1453,21 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             self._hook_deck_menu(self._overlays_chip, self.overlay_panel)
             self._overlays_chip.set_hidden(not self._show_overlays)
             self._chip_grid.addWidget(self._overlays_chip, 0, first)
+            words = {index: self._type_words(index) for index in ready}
+            two_lines = any(words.values())
+            if two_lines:                      # (as tall as the layers' buttons)
+                for chip in (self._map_chip, self._overlays_chip):
+                    if chip is not None:
+                        chip.set_subtitle("")
             for n, index in enumerate(ready, start=first + 1):
                 layer = self._layers[index]
-                chip = DeckButton(layer.name, f"Show or hide {layer.name}: {layer.summary()}",
-                                  checked=layer.visible)
+                kind = f" ({words[index]})" if words[index] else ""
+                chip = DeckButton(layer.name, f"Show or hide {layer.name}{kind}: "
+                                              f"{layer.summary()}", checked=layer.visible)
                 chip.toggled.connect(lambda on, i=index: self.set_layer_visible(i, on))
                 self._even(chip, layer.name)
+                if two_lines:
+                    chip.set_subtitle(words[index])
                 chip.set_hidden(not layer.visible)
                 self._hook_deck_menu(chip, next(
                     (p for p in self._panels if p.layer is layer), None))
@@ -753,10 +1504,12 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
     def set_map_visible(self, on: bool):
         super().set_map_visible(on)
         self._sync_show_buttons()
+        self._refresh_strip()                  # (the folded deck, and the tab's Show)
 
     def set_overlays_visible(self, on: bool):
         super().set_overlays_visible(on)
         self._sync_show_buttons()
+        self._refresh_strip()                  # (the folded deck, and the tab's Show)
 
     # ======================================================================
     # Showing and hiding
@@ -777,6 +1530,21 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self._push_content()
         self._refresh_cvd()                    # contour lines shown or hidden
         self._sync_show_buttons()
+        self._refresh_strip()
+
+    # -- the plot type on the layers' buttons ------------------------------------------
+    def _type_words(self, index: int) -> str:
+        """How the layer at `index` is drawn, in a few words (Filled contour,
+        Line plot ...), from its data as read; on both its deck buttons."""
+        d = next((x for x in self._data if x.index == index), None)
+        if not 0 <= index < len(self._layers):
+            return ""
+        return dm.plot_type_words(self._layers[index], getattr(d, "view", "") or "")
+
+    @staticmethod
+    def _panel_words(panel) -> str:
+        layer = getattr(panel, "layer", None)
+        return dm.plot_type_words(layer, getattr(panel, "view", "") or "") if layer else ""
 
     # -- renaming a layer (a right-click on its button) ---------------------------------
     def _deck_menu_items(self, menu, panel) -> None:
@@ -784,11 +1552,15 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         index = next((k for k, other in enumerate(self._layers) if other is layer), None)
         if index is None:
             return
-        act = menu.addAction("Rename…")
-        act.setToolTip("Give this layer a name of its own: its buttons here and its "
-                       "entry on Load Data change with it")
-        act.triggered.connect(lambda _c=False, i=index: self.ask_rename(i))
+        self._layer_menu_actions(menu, index, delete=False)
         menu.addSeparator()
+
+    def _deck_menu_last(self, menu, panel) -> None:
+        """Delete layer…, at the very end of a layer's menu (after Lock layer)."""
+        layer = getattr(panel, "layer", None)
+        index = next((k for k, other in enumerate(self._layers) if other is layer), None)
+        if index is not None:
+            self._add_delete(menu, index)
 
     def ask_rename(self, index: int) -> None:
         """Rename… (a layer's Show layers or Settings for button): ask for
@@ -859,10 +1631,12 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             if self._overlays_chip is not None:
                 self._overlays_chip.set_checked_silent(True)
             self._sync_overlay_editing()
+            self._mark_hidden_tabs()           # (the Map's and Overlays' buttons too)
         self._retitle_tabs()
         self._update_subtitle()
         self._push_content()
         self._sync_show_buttons()
+        self._refresh_strip()
 
     def _retitle_tabs(self):
         """Name the layer tabs (a layer shown, hidden or renamed); the layer
@@ -880,6 +1654,8 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
                 # Hidden: the name struck through with an eye-off icon (the
                 # words "(hidden)" after it were cut off).
                 self.tabs.setTabText(i, panel.layer.name)
+                if hasattr(self.tabs, "set_tab_subtitle"):
+                    self.tabs.set_tab_subtitle(panel, self._panel_words(panel))
                 if hasattr(self.tabs, "set_tab_hidden_layer"):
                     self.tabs.set_tab_hidden_layer(panel, not panel.layer.visible)
         for index, chip in getattr(self, "_chips", {}).items():
@@ -1003,6 +1779,8 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
                                        "screen_fine": bool(prefs.get("screen_fine")),
                                        "frame": self._frame_words(), "section": section,
                                        "legend": self.legend_options(),
+                                       "regions": self.regions_options(),
+                                       "inset": self.inset_options(),
                                        "marks": self.marks_options(),
                                        "annotations": self._drawn_annotations(),
                                        "box_aspect": (self.aspect()[1] / self.aspect()[0]
@@ -1060,6 +1838,7 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
 
     def _update_layer_info(self):
         rows = []
+        self._info_rows = [d.index for d in self._data]
         for d in self._data:
             layer = self._layers[d.index] if d.index < len(self._layers) else None
             hidden = layer is not None and not layer.visible
@@ -1398,6 +2177,8 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self._rebuild_chips()
         self._retitle_tabs()
         self.update_tab_reset()                # (the deck's Reset Layer 1: renamed, say)
+        self._on_tab_changed()                 # (new tabs: the deck's rows and search)
+        self._add_show_chips()                 # (new tabs: Show beside their Lock)
         clash = dm.clash_note(self._layers)
         shaded = {id(layer) for layer in dm.shaded_layers(self._layers)}
         for panel in self._panels:
@@ -1436,10 +2217,17 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         self._refresh_legend_rows()            # (a Legend label typed on the tab)
         layer = panel.layer
         index = self._layers.index(layer) if layer in self._layers else -1
+        from esdtools.render import layer_data as LD
         for d in self._data:
             if d.index == index:
                 d.settings = map_render.layer_settings(d, layer.settings)
                 d.vector_style = layer.vector_style
+                if (self._store is not None and getattr(d, "read_key", "")
+                        and d.read_key != LD._prepare_key(layer)):
+                    # A setting that changes what is read (dots sized or filtered
+                    # by a variable, its own values): read it again, then draw.
+                    self.set_layers(self._layers, self._store)
+                    return
         if not getattr(self, "_linking", False):
             self._sync_level_links()
         self._push_content()
@@ -1470,6 +2258,52 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
                          "z": layer_zorder(placed[k].kind, placed[k].settings or {})})
         return rows
 
+    def stack_place(self, panel):
+        """(its place top down, how many) for `panel`'s layer among the layers
+        drawn with it (1 is on top), or None (not drawn, or alone)."""
+        layer = getattr(panel, "layer", None)
+        if layer is None:
+            return None
+        data = self._map_data(panel)
+        if len(data) < 2:
+            return None
+        order = map_render.stack(data)
+        for n, k in enumerate(order):
+            if self._layers[data[k].index] is layer:
+                return n + 1, len(order)
+        return None
+
+    def _deck_badge(self, panel):
+        """The deck's number on a layer's button: its place in the draw order."""
+        place = self.stack_place(panel)
+        if place is None:
+            return None
+        n, total = place
+        where = "on top" if n == 1 else ("at the bottom" if n == total else f"{n} of {total}")
+        return str(n), (f"Drawn {where} (1 is on top). Drag it onto another layer's button "
+                        "to take that one's place.")
+
+    def _deck_drop(self, panel, onto) -> None:
+        """A layer's button dropped on another's: it takes that layer's place."""
+        place = self.stack_place(onto)
+        if place is not None:
+            self.move_to_place(panel, place[0] - 1)
+
+    def move_to_place(self, panel, target: int) -> bool:
+        """`panel`'s layer to place `target` in the draw order (0 on top; -1 at
+        the bottom); the others keep their order. True when it moved."""
+        data = self._map_data(panel)
+        order = map_render.stack(data)
+        mine = next((n for n, k in enumerate(order)
+                     if self._layers[data[k].index] is panel.layer), None)
+        if mine is None:
+            return False
+        target = len(order) - 1 if target < 0 else min(int(target), len(order) - 1)
+        if target == mine:
+            return False
+        order.insert(target, order.pop(mine))
+        return self._place_by_hand(panel, data, order)
+
     def move_in_stack(self, panel, delta: int) -> bool:
         """▲ (+1) / ▼ (-1) on a layer's Drawing order: it changes places with
         the layer above (below) it. Every layer then keeps its place by hand
@@ -1484,6 +2318,10 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
         if not 0 <= other < len(order) or other == mine:
             return False
         order[mine], order[other] = order[other], order[mine]
+        return self._place_by_hand(panel, data, order)
+
+    def _place_by_hand(self, panel, data, order) -> bool:
+        """Every layer in `order` (top down) keeps that place by hand (Manual)."""
         places = map_render.manual_places(data, order)
         for k, z in places.items():
             spec = self._layers[data[k].index]
@@ -1493,6 +2331,7 @@ class PlotPage(SeriesPart, HeldPart, TimePart, FigureTextPart, PanelPart, MapWor
             p.reload()
         self._push_content()
         self._refresh_stacks()
+        self.tabs._refresh()                   # (the deck's numbers)
         return True
 
     def _refresh_stacks(self):

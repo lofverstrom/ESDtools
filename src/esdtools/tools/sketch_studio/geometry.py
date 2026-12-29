@@ -22,6 +22,8 @@ import math
 from dataclasses import dataclass
 from typing import Iterable, List, Optional, Sequence, Tuple
 
+import numpy as np
+
 from esdtools.tools.sketch_studio import model as M
 
 Point = Tuple[float, float]
@@ -525,33 +527,30 @@ def shape_bounds(s: "M.Shape") -> Tuple[float, float, float, float]:
 # Picking
 # ---------------------------------------------------------------------------
 def point_in_polygon(pt: Point, poly: Sequence[Point]) -> bool:
-    x, y = pt
-    inside = False
-    n = len(poly)
-    for i in range(n):
-        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
-        if (y0 > y) != (y1 > y):
-            xi = x0 + (y - y0) * (x1 - x0) / (y1 - y0)
-            if x < xi:
-                inside = not inside
-    return inside
+    """Whether `pt` is inside the ring `poly` (filled even–odd, so a ring that
+    crosses itself counts where an odd number of its loops are). Borrowed:
+    shapely.contains_xy on the ring made valid (boolean.py)."""
+    if len(poly) < 3:
+        return False
+    import shapely
+    from esdtools.tools.sketch_studio.boolean import _polygon
+    return bool(shapely.contains_xy(_polygon(poly), float(pt[0]), float(pt[1])))
 
 
 def dist_to_segment(pt: Point, a: Point, b: Point) -> float:
-    (px, py), (ax, ay), (bx, by) = pt, a, b
-    dx, dy = bx - ax, by - ay
-    L = dx * dx + dy * dy
-    t = 0.0 if L == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L))
-    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+    """The distance from `pt` to the segment a–b. Borrowed: shapely's distance."""
+    return dist_to_polyline(pt, [a, b])
 
 
 def dist_to_polyline(pt: Point, pts: Sequence[Point], closed: bool = False) -> float:
+    """The distance from `pt` to the line through `pts` (and back to the first
+    when `closed`). Borrowed: shapely's distance (GEOS)."""
     if not pts:
         return float("inf")
-    if len(pts) == 1:
-        return math.hypot(pt[0] - pts[0][0], pt[1] - pts[0][1])
-    segs = list(pairwise(pts)) + ([(pts[-1], pts[0])] if closed else [])
-    return min(dist_to_segment(pt, a, b) for a, b in segs)
+    import shapely
+    line = list(pts) + ([pts[0]] if closed and len(pts) > 2 else [])
+    geom = shapely.Point(pts[0]) if len(line) == 1 else shapely.LineString(line)
+    return float(shapely.distance(geom, shapely.Point(pt)))
 
 
 def shape_hit(s: "M.Shape", pt: Point, tol: float = 4.0) -> bool:
@@ -582,24 +581,26 @@ NORMALS = {"n": (0.0, -1.0), "e": (1.0, 0.0), "s": (0.0, 1.0), "w": (-1.0, 0.0),
 
 
 def ray_exit(poly: Sequence[Point], origin: Point, toward: Point) -> Optional[Point]:
-    """Where the ray from `origin` towards `toward` last crosses `poly`."""
+    """Where the ray from `origin` towards `toward` last crosses `poly`.
+    Borrowed: shapely's intersection of the ray (long enough to leave the
+    ring's box) with the ring."""
+    import shapely
     ox, oy = origin
     dx, dy = toward[0] - ox, toward[1] - oy
-    if math.hypot(dx, dy) < 1e-9:
+    d = math.hypot(dx, dy)
+    if d < 1e-9 or len(poly) < 2:
         return None
-    best, best_t = None, -1.0
-    n = len(poly)
-    for i in range(n):
-        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
-        ex, ey = x1 - x0, y1 - y0
-        den = dx * ey - dy * ex
-        if abs(den) < 1e-12:
-            continue
-        t = ((x0 - ox) * ey - (y0 - oy) * ex) / den
-        u = ((x0 - ox) * dy - (y0 - oy) * dx) / den
-        if t > 0 and -1e-9 <= u <= 1 + 1e-9 and t > best_t:
-            best, best_t = (ox + t * dx, oy + t * dy), t
-    return best
+    xs, ys = [p[0] for p in poly] + [ox], [p[1] for p in poly] + [oy]
+    reach = 2.0 * (max(xs) - min(xs) + max(ys) - min(ys)) + 1.0
+    ray = shapely.LineString([(ox, oy), (ox + dx / d * reach, oy + dy / d * reach)])
+    hit = shapely.intersection(ray, shapely.LinearRing(poly) if len(poly) > 2
+                               else shapely.LineString(poly))
+    pts = shapely.get_coordinates(hit)
+    if not len(pts):
+        return None
+    t = (pts[:, 0] - ox) * dx + (pts[:, 1] - oy) * dy
+    k = int(np.argmax(t))
+    return (float(pts[k, 0]), float(pts[k, 1])) if t[k] > 1e-12 else None
 
 
 def anchor_point(s: "M.Shape", anchor: str) -> Tuple[Point, Point]:

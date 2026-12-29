@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox, QHBoxLayout, QLabel, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from esdtools.app import cp_citation as cite
+from esdtools.core import citation as cite
 from esdtools.tools.sketch_studio import prefs
 from esdtools.ui.pages import AboutPage, CitationPage, HtmlHelper, HtmlPage, page_header
 from esdtools.ui.widgets import Card, DangerButton, SegmentedControl, Switch

@@ -162,9 +162,8 @@ def _inside(lon: float, lat: float, box) -> bool:
     lon0, lon1, lat0, lat1 = box
     if not lat0 <= lat <= lat1:
         return False
-    if lon1 - lon0 >= 360.0:
-        return True
-    return (lon - lon0) % 360.0 <= (lon1 - lon0)
+    from esdtools.core.geo import in_lon_range
+    return bool(in_lon_range(lon, lon0, lon1))
 
 
 def _size(box) -> float:

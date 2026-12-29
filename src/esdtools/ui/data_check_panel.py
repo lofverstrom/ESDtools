@@ -7,6 +7,7 @@ Hidden when there is nothing to say.
 
     panel = DataCheckPanel()
     panel.fixRequested.connect(...)      # (a data_check.Finding)
+    panel.fixAllRequested.connect(...)   # (the findings with a fix: Fix all)
     panel.show_findings(findings)        # [] hides it
     panel.show_checking()                # while the check runs
 """
@@ -27,6 +28,7 @@ class DataCheckPanel(QFrame):
     """A pale amber box: a heading and one row per finding."""
 
     fixRequested = Signal(object)
+    fixAllRequested = Signal(list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -44,6 +46,13 @@ class DataCheckPanel(QFrame):
         self.heading.setObjectName("InfoText")
         self.heading.setTextFormat(Qt.RichText)
         head.addWidget(self.heading, 1)
+        # Fix all: every one-click fix at once (two or more of them).
+        self.fix_all_btn = GhostButton("Fix all")
+        self.fix_all_btn.setToolTip("Make every fix below at once (on Pre-process, where "
+                                    "each can be changed or undone)")
+        self.fix_all_btn.clicked.connect(self._fix_all)
+        self.fix_all_btn.setVisible(False)
+        head.addWidget(self.fix_all_btn, 0, Qt.AlignTop)
         col.addLayout(head)
         self.rows = QVBoxLayout()
         self.rows.setSpacing(4)
@@ -60,6 +69,12 @@ class DataCheckPanel(QFrame):
                 w.setParent(None)
                 w.deleteLater()
         self.buttons = []
+
+    def _fix_all(self) -> None:
+        from esdtools.core.data_check import fixes
+        todo = fixes(self.findings)
+        if todo:
+            self.fixAllRequested.emit(todo)
 
     def show_checking(self):
         """(Nothing shown while checking: a box that comes and goes would jump.)"""
@@ -78,6 +93,8 @@ class DataCheckPanel(QFrame):
             f"<b>Data check</b>: {n} thing{'s' if n != 1 else ''} to look at"
             + ("" if warn else " (notes)"))
         set_state(self, "state", "warning" if warn else "normal")
+        from esdtools.core.data_check import fixes
+        self.fix_all_btn.setVisible(len(fixes(self.findings)) >= 2)
         self.icon.setPixmap(icons.pixmap("alert" if warn else "info",
                                          T.WARNING if warn else T.TEXT_MUTED, 18))
         for f in self.findings:

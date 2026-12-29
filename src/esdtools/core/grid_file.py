@@ -508,7 +508,7 @@ def mesh_variables(ds):
     # cell_area first: the variable Load Data offers first.
     out = out[["cell_area"] + [str(n) for n in out.data_vars if str(n) != "cell_area"]]
     words = (f"{cells.form} mesh, {cells.size} cells of up to {cells.corners} corners: "
-             "cell_area draws it (Grid cells: Outlines only shows the cells alone)")
+             "cell_area draws it (Grid cells: Edges shows the cells alone)")
     return out, words
 
 

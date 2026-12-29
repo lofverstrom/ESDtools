@@ -58,6 +58,8 @@ KIND_WORDS = {
     "overlay": "The land or the ocean in one color, over the data (Plot page › Map content).",
     "annotations": "The Overlays tab's markers, text, arrows and lines, placed by longitude "
                    "and latitude.",
+    "regions": "The standard regions (the IPCC AR6 reference regions, Iturbide et al. 2020; "
+               "or the CMIP7 domains): their outlines and acronyms.",
     "axis_titles": "The axis titles, with `fig.text`, where Plot Studio put them.",
     "legend": "The legend, made from the layers' Legend labels.",
 }
@@ -167,6 +169,14 @@ def cells(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Layer
             f"layer_{k} = {names}",
             f"print({check}.shape, 'from', np.nanmin({check}), 'to', np.nanmax({check}))"]))
 
+    for k, suffix, aux in SC.dot_aux_specs(specs, order):
+        what = "sizes the dots" if suffix == "size" else "says which dots are shown"
+        layer_cells.append(("md", f"**Layer {k}'s {suffix}**: `{aux.variable}` {what}, read "
+                                  "as the layer is (raw, in its file's units)."))
+        for part in X.layer_parts(aux, store, needs):
+            layer_cells.append(("code", _dedent(part["lines"])))
+        layer_cells.append(("code", [f"layer_{k}_{suffix} = lon, lat, z"]))
+
     plot_cells: List[tuple] = []
     for sec in SC.sections(fig_rec, state, calls, order, needs, pj, cg, fetch="layer_{k}",
                            fetch_each=True):
@@ -188,6 +198,8 @@ def cells(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Layer
                    ("code", ["# fig.savefig('figure.png', dpi=300, bbox_inches='tight')"])]
 
     helpers = X.loader_helpers(needs)
+    if any("open_other(" in ln for kind, item in layer_cells if kind == "code" for ln in item):
+        helpers += ["", X._readers_source()]  # (a table, GRIB, NumPy ...: its reader)
     if any(r["call"] == "outline" for r in calls):
         helpers += X.outline_helpers()
     body = [line for kind, item in layer_cells + plot_cells if kind == "code" for line in item]

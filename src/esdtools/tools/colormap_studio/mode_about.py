@@ -25,7 +25,7 @@ _pal, _hover = _palette.surface()
 # How to
 # ---------------------------------------------------------------------------
 HOWTO_HTML = """
-<h3>Five ways to make a colormap</h3>
+<h3>Six ways to make a colormap</h3>
 <p><b>Splice</b>: put parts of several colormaps side by side. Each card takes a slice
 of one colormap (drag the two handles on its bar) and a share of the finished bar
 (its weight; the padlock keeps a weight while the others trade the rest). Smooth
@@ -33,6 +33,16 @@ joins blends the seams; drag a card by its grip to reorder.</p>
 <p><b>Rebalance</b>: move where the colors of one colormap sit. Click either bar to put
 a point on a color, then drag it along the lower bar: each side stretches to fit and
 the ends stay put. Shift rolls the colormap along itself.</p>
+<p><b>Recolor</b>: give a colormap new colors at its start, middle and end (click a swatch,
+or type a hex code or a color name; ↺ goes back to the original's). The new colormap
+steps between them as the original does: RdBu with its blues swapped for yellows climbs
+in lightness and colorfulness just as the blues did. <b>Lightness: Like the original</b>
+keeps every color's lightness, so the map looks the same in grey (a yellow end as dark as
+RdBu's navy is brown); <b>Like my colors</b> ends at exactly the colors you picked.
+<b>Two sides</b> has a middle (RdBu), <b>One way</b> runs from start to end (viridis).
+<b>Match the other side</b> makes the start as light and as colorful as the end, in the
+opposite hue. Start from <b>Nothing</b> for a smooth colormap through your colors. The
+grey bars under each show how light every color is.</p>
 <p><b>Discretize</b>: cut a colormap into boxes, then recolor, insert, delete or lock
 boxes. Right-click a box for its menu; Interpolate fills between locked boxes.</p>
 <p><b>From image</b>: open or paste a picture of a colorbar (a screenshot), and drag a
@@ -98,7 +108,7 @@ class HowToMode(QWidget):
 # ---------------------------------------------------------------------------
 # Mode 4 — How to cite
 # ---------------------------------------------------------------------------
-#: The citation is Plot Studio's, defined once (app/cp_citation.py):
+#: The citation is Plot Studio's, defined once (core/citation.py):
 #: Colormap Studio is part of it, and cited with it.
 APP_NAME = "Colormap Studio"
 from esdtools import __version__ as _release  # noqa: E402
@@ -106,8 +116,8 @@ APP_VERSION = _release
 
 
 def _cp():
-    from esdtools.app import cp_citation
-    return cp_citation
+    from esdtools.core import citation
+    return citation
 
 
 def citation_apa() -> str:
@@ -134,7 +144,7 @@ class CitationMode(QWidget):
         root.addWidget(_title_label("How to cite"))
         intro = QLabel(
             _cp().part_of(APP_NAME) + " The fields in capitals are placeholders "
-            "until it is published (app/cp_citation.py)."
+            "until it is published (core/citation.py)."
         )
         intro.setStyleSheet(UI_LABEL)
         intro.setWordWrap(True)

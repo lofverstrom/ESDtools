@@ -60,6 +60,9 @@ class Axis:
     #: "lat" or "lon" for a latitude or longitude axis (degrees): its numbers
     #: can read 30°S / 120°W (Figure tab › ⚙ Axis labels); "" for any other.
     geo: str = ""
+    #: A time axis's calendar ("standard", "noleap", "360_day" ...): dates
+    #: typed for it (core/line_extras.when) are read in it.
+    calendar: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -398,28 +401,7 @@ def _as_days(delta) -> Optional[np.ndarray]:
         return None
 
 
-def decimal_years(values) -> Optional[np.ndarray]:
-    """Times as decimal years (1995.46), for a time axis; None if not dates."""
-    try:
-        arr = np.asarray(values)
-        if np.issubdtype(arr.dtype, np.datetime64):
-            y = arr.astype("datetime64[Y]").astype(int) + 1970
-            start = arr.astype("datetime64[Y]")
-            nxt = (start + np.timedelta64(1, "Y"))
-            frac = (arr - start).astype("timedelta64[s]").astype(float) / \
-                (nxt - start).astype("timedelta64[s]").astype(float)
-            return y + frac
-        out = []
-        for v in arr.ravel():
-            doy = getattr(v, "dayofyr", None)
-            year = getattr(v, "year")
-            length = getattr(v, "daysinyear", None) or 365.0
-            day = (doy - 1) if doy else 0
-            hour = getattr(v, "hour", 0) / 24.0
-            out.append(year + (day + hour) / float(length))
-        return np.asarray(out, float)
-    except Exception:                          # noqa: BLE001
-        return None
+decimal_years = dm.decimal_years   # (core/time_axis.py: xarray's .dt.decimal_year)
 
 
 # ---------------------------------------------------------------------------
@@ -687,7 +669,16 @@ def _mask_region(da, ds, var: dm.VarInfo, p: Dict[str, Any]):
     lat, lon = _latlon(ds, var, da)
     if lat is None:
         return da
-    inside = preprocess.in_region(lon, lat, p)
+    lo, la = np.asarray(lon.values, float), np.asarray(lat.values, float)
+    if lo.ndim == 1 and la.ndim == 1 and lon.dims != lat.dims:
+        LO, LA = np.meshgrid(lo, la)
+        import xarray as xr
+        inside = xr.DataArray(preprocess.region_inside(LO, LA, p), dims=(lat.dims[0], lon.dims[0]))
+    elif p.get("region_shapes"):
+        import xarray as xr
+        inside = xr.DataArray(preprocess.region_inside(lo, la, p), dims=lat.dims)
+    else:
+        inside = preprocess.in_region(lon, lat, p)
     keep = inside if p.get("region_keep", "inside") == "inside" else ~inside
     return da.where(keep)
 
@@ -742,6 +733,11 @@ def _over_region(da, ds, var: dm.VarInfo, where: Dict[str, Any], horiz: Sequence
     box = (f"{min(p['region_lat0'], p['region_lat1']):g}° to "
            f"{max(p['region_lat0'], p['region_lat1']):g}°N, {p['region_lon0']:g}° to "
            f"{p['region_lon1']:g}°E")
+    # A standard region (core/ref_regions.py): its polygon within that box.
+    shapes = list(where.get("shapes") or [])
+    if shapes:
+        from esdtools.core import ref_regions as RR
+        box = RR.words_of(shapes) or box
     lat, lon = _latlon(ds, var, da)
     if lat is None:
         return da, "region: no latitude/longitude"
@@ -760,7 +756,18 @@ def _over_region(da, ds, var: dm.VarInfo, where: Dict[str, Any], horiz: Sequence
             return out, f"cropped to {box}"
         wy = preprocess.lat_weights(la)[ok_lat] if var.y_dim in mean_dims else np.ones(ok_lat.size)
         wx = preprocess.widths(lo)[ok_lon] if var.x_dim in mean_dims else np.ones(ok_lon.size)
-        w = xr.DataArray(np.outer(wy, wx), dims=(var.y_dim, var.x_dim))
+        w2 = np.outer(wy, wx)
+        if shapes:
+            from esdtools.core import ref_regions as RR
+            LO, LA = np.meshgrid(lo[ok_lon], la[ok_lat])
+            in_shape = RR.inside(LO, LA, shapes)
+            if not in_shape.any():
+                raise ValueError(f"no grid points in {box}")
+            if len(mean_dims) == 2:
+                w2 = np.where(in_shape, w2, 0.0)
+            else:
+                out = out.where(xr.DataArray(in_shape, dims=(var.y_dim, var.x_dim)))
+        w = xr.DataArray(w2, dims=(var.y_dim, var.x_dim))
         out = out.weighted(w).mean(mean_dims, skipna=True)
         what = "area-weighted mean" if len(mean_dims) == 2 else f"mean over {mean_dims[0]}"
         return out, f"{what} over {box}"
@@ -768,6 +775,10 @@ def _over_region(da, ds, var: dm.VarInfo, where: Dict[str, Any], horiz: Sequence
     if any(d in keep for d in horiz):
         return da, "region: a curvilinear grid's own axes can't be cropped by latitude"
     inside = preprocess.in_region(np.asarray(lon.values, float), np.asarray(lat.values, float), p)
+    if shapes:
+        from esdtools.core import ref_regions as RR
+        inside = inside & RR.inside(np.asarray(lon.values, float),
+                                    np.asarray(lat.values, float), shapes)
     if not inside.any():
         raise ValueError(f"no grid points in the region {box}")
     area = find_area(info, name, [str(d) for d in lat.dims])
@@ -859,6 +870,11 @@ def axis_for(info: dm.DatasetInfo, var: dm.VarInfo, dim: str, da,
         or (role == "level" and positive != "up" and any(k in dim.lower() for k in _DOWN_NAMES)
             and not units.lower().startswith("level"))
     geo = role if role in ("lat", "lon") and not is_time else ""
+    calendar = ""
+    if is_time:
+        first = np.asarray(raw).ravel()[:1]
+        calendar = str(getattr(first[0], "calendar", "") or "standard") if first.size \
+            else "standard"
     return Axis(dim, values, label, is_time=is_time, down=bool(down),
                 vertical=(role == "level" or dim == var.level_dim), ticks=ticks,
-                flipped=flipped, geo=geo)
+                flipped=flipped, geo=geo, calendar=calendar)

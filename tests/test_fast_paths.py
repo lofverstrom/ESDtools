@@ -196,17 +196,18 @@ def test_curvilinear_view_cut_worked_out_once():
 
 def test_chunk_cache_raised_once():
     from esdtools.core import data_model as dm
+    from esdtools.core import opening
     calls = []
     fake = types.SimpleNamespace(get_chunk_cache=lambda: (16 * 2 ** 20, 1009, 0.75),
                                  set_chunk_cache=lambda *a: calls.append(a))
-    saved, flag = sys.modules.get("netCDF4"), dm._chunk_cache_set
+    saved, flag = sys.modules.get("netCDF4"), opening._chunk_cache_set
     sys.modules["netCDF4"] = fake
-    dm._chunk_cache_set = False
+    opening._chunk_cache_set = False
     try:
         dm.larger_chunk_cache()
         dm.larger_chunk_cache()
         assert calls == [(dm.CHUNK_CACHE_MB * 2 ** 20, 2003, 0.75)], calls
-        dm._chunk_cache_set = False
+        opening._chunk_cache_set = False
         fake.get_chunk_cache = lambda: (512 * 2 ** 20, 5003, 0.5)       # already larger
         dm.larger_chunk_cache()
         assert len(calls) == 1, "never lowered"
@@ -215,4 +216,4 @@ def test_chunk_cache_raised_once():
             sys.modules.pop("netCDF4", None)
         else:
             sys.modules["netCDF4"] = saved
-        dm._chunk_cache_set = flag
+        opening._chunk_cache_set = flag

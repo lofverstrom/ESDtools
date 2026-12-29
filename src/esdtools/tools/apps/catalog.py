@@ -47,6 +47,10 @@ APPS = (
     App("colormap_studio", "Colormap Studio", "palette",
         "Build colormaps: splice, rebalance, discretize or start from scratch. Check "
         "them for color vision.", ["esdtools.tools.launch", "colormap_studio"]),
+    App("data_studio", "Data Studio", "database",
+        "Look inside tables and netCDF files: missing values, find and replace, "
+        "attributes, compression. Check a file before plotting.",
+        ["esdtools.tools.launch", "data_studio"]),
     App("sketch_studio", "Sketch Studio", "shapes",
         "Flow diagrams, arrows and shapes for figures and slides. Export PNG, SVG or PDF.",
         ["esdtools.tools.launch", "sketch_studio"]),

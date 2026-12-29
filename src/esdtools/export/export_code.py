@@ -454,7 +454,7 @@ def outline_helpers() -> List[str]:
     from esdtools.render import outline as OL
     out = ["", "", "# --- The data's outer edge (from Plot Studio's render/outline.py) ---"]
     for fn in (OL.outline_corners, OL.edge_segments, OL._quads, OL._filled_edges,
-               OL._plausible,
+               OL._xyz, OL._plausible,
                OL.draw_outline):
         out += [inspect.getsource(fn), ""]
     return out
@@ -948,6 +948,10 @@ def script(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Laye
         if r["call"] == "annotations":
             from esdtools.render import overlays as ov
             needs.update("overlay_" + n for n in ov.needs(r["items"]))
+        if r["call"] == "regions":
+            from esdtools.render import region_outlines
+            if region_outlines.needs_effects(r["settings"]):
+                needs.add("overlay_patheffects")
         layer = r.get("layer")
         spec = getattr(layer, "settings", {}).get("cmap") if layer is not None else None
         package = mr.cmap_package(spec) if isinstance(spec, str) else None
@@ -1114,7 +1118,18 @@ def script(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Laye
                     w(f"    {var} = ax.contourf(lon, lat, z, levels=levels, extend={r['extend']!r}, "
                       f"transform=pc, {common})")
             else:
-                if d.grid == "unstructured":
+                if r.get("dots"):
+                    dt = r["dots"]
+                    w("    # A dot of its value's color at each point (Grid cells › Dots)")
+                    w("    if np.ndim(lon) == 1 and np.ndim(z) == 2:")
+                    w("        lon, lat = np.meshgrid(lon, lat)")
+                    w("    lon, lat, z = (np.ravel(a).astype(float) for a in (lon, lat, z))")
+                    w("    keep = np.isfinite(z) & np.isfinite(lon) & np.isfinite(lat)")
+                    w(f"    {var} = ax.scatter(lon[keep], lat[keep], c=z[keep], "
+                      f"s={_num(dt['size'])} ** 2, marker={dt['marker']!r}, "
+                      f"edgecolors={dt['edge']!r}, linewidths={_num(dt['width'])}, "
+                      f"transform=pc, {common})")
+                elif d.grid == "unstructured":
                     w(f"    tri, vals = mesh_triangulation(ax, lon, lat, z, cyclic={r['cyclic']})")
                     w("    faces = vals[tri.triangles].mean(axis=1)")
                     w(f"    {var} = Axes.tripcolor(ax, tri, facecolors=faces, {common})")
@@ -1186,6 +1201,13 @@ def script(state: Dict[str, Any], specs: List[dm.LayerSpec], shown: List[mr.Laye
             w("")
             w(f"    ax.add_feature(cfeature.{feature}.with_scale({r['scale']!r}), "
               f"facecolor={r['color']!r}, edgecolor='none', zorder={_num(r['zorder'])})")
+        elif c == "regions":
+            from esdtools.render import region_outlines
+            lines = region_outlines.code_lines(r["settings"])
+            if lines:
+                w("")
+                for line in lines:
+                    w("    " + line)
         elif c == "annotations":
             from esdtools.render import overlays as ov
             lines = ov.code_lines(r["items"])

@@ -622,8 +622,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     from PySide6.QtWidgets import QApplication
 
-    from esdtools.app import app_settings as app_prefs
-    from esdtools.app import cp_citation as cite
+    from esdtools.core import citation as cite
     from esdtools.ui.shell import prepare_application
     QApplication.setApplicationName(APP_NAME)
     QApplication.setApplicationVersion(cite.APP_VERSION)
@@ -631,7 +630,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     QApplication.setOrganizationName(SETTINGS_ORG)
     app = QApplication(sys.argv[:1])
     prepare_application(app)
-    app_prefs.ScrollGuard.install(app)
+    from esdtools.ui.scroll_guard import ScrollGuard
+    ScrollGuard.install(app)
     window = build_window(os.path.abspath(args[0]) if args else "")
     window.show()
     return app.exec()

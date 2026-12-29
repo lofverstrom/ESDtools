@@ -333,6 +333,8 @@ def resolve_layer(args: LayerArgs, store: dm.DatasetStore) -> Tuple[dm.LayerSpec
                 warnings.append(warn)
             else:
                 spec.level_index = index
+    if not args.plot_type:
+        dm.auto_dots(spec, var)                # (stations: dots, unless -p said otherwise)
     return spec, warnings
 
 

@@ -27,13 +27,13 @@ warnings.filterwarnings("ignore", message=r"Degrees of freedom <= 0 for slice",
 # right; only that message, from shapely, is hidden.
 warnings.filterwarnings("ignore", message=r"invalid value encountered in create_collection",
                         category=RuntimeWarning, module=r"shapely")
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
 from esdtools.core import mesh
 from esdtools.render.defaults import (
-    CONTINUOUS_STEPS, DEFAULTS, HATCH_PATTERNS, HATCH_RULES, ZORDER_OVER_FILL,
+    clamped, CONTINUOUS_STEPS, DEFAULTS, HATCH_PATTERNS, HATCH_RULES, ZORDER_OVER_FILL,
     ZORDER_UNDER_FILL,
 )
 from esdtools.render.layer_data import LayerData
@@ -436,7 +436,280 @@ def cell_mode(d: LayerData) -> str:
     if d.kind != "gridded" or getattr(d, "view", "map") != "map":
         return "fill"
     mode = d.settings.get("cells")
-    return mode if mode in ("fill", "both", "edges") else "fill"
+    return mode if mode in ("fill", "both", "edges", "dots") else "fill"
+
+
+#: The shapes a dot can take (Colormap › Grid cells › Dots): matplotlib's markers.
+DOT_MARKERS = ("o", "s", "^", "D", "v", "p", "h", "*")
+
+
+def dot_style(s: Dict[str, Any]) -> Dict[str, Any]:
+    """A dots layer's look: its size (points across), shape, edge color and
+    width (no edge at 0), from its settings, each checked."""
+    try:
+        size = max(1.0, min(40.0, float(s.get("dot_size") or 8.0)))
+    except (TypeError, ValueError):
+        size = 8.0
+    marker = s.get("dot_marker") if s.get("dot_marker") in DOT_MARKERS else "o"
+    try:
+        width = max(0.0, min(5.0, float(s.get("cell_width") or 0.0)))
+    except (TypeError, ValueError):
+        width = 0.4
+    edge = s.get("cell_color") or "#333333"
+    if edge == "none":
+        width = 0.0
+    return {"size": size, "marker": marker, "edge": edge if width > 0 else "none",
+            "width": width}
+
+
+def dot_points(d: LayerData):
+    """(lon, lat, values) of every point of a layer: a station's, an
+    unstructured cell's centre, or each grid cell's centre; all 1-D."""
+    z = np.asarray(d.z, dtype=float)
+    lon, lat = np.asarray(d.lon, dtype=float), np.asarray(d.lat, dtype=float)
+    if lon.ndim == 1 and lat.ndim == 1 and z.ndim == 2 and z.shape == (lat.size, lon.size):
+        lon, lat = np.meshgrid(lon, lat)
+    return lon.ravel(), lat.ravel(), z.ravel()
+
+
+#: Labels by dots: at most this many (the largest dots first).
+DOT_LABELS_MAX = 300
+#: A label's offset from its dot (points), and the four places tried.
+DOT_LABEL_GAP = 2.0
+DOT_LABEL_PLACES = (("left", "center", 1, 0), ("right", "center", -1, 0),
+                    ("center", "bottom", 0, 1), ("center", "top", 0, -1))
+
+
+def _dot_float(s: Dict[str, Any], key: str, default: float, lo: float, hi: float) -> float:
+    try:
+        return max(lo, min(hi, float(s.get(key, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def dot_keep(d: LayerData) -> Optional[np.ndarray]:
+    """Show only: the points whose filter variable passes (raveled), or None."""
+    s = d.settings
+    f = getattr(d, "dot_filter_values", None)
+    if not s.get("dot_filter_var") or f is None:
+        return None
+    f = np.asarray(f, dtype=float).ravel()
+    value = _dot_float(s, "dot_filter_value", 0.0, -1e30, 1e30)
+    with np.errstate(invalid="ignore"):
+        return f <= value if s.get("dot_filter_op") == "<=" else f >= value
+
+
+def dot_size_range(d: LayerData) -> Optional[Tuple[float, float]]:
+    """(lowest, highest) of the size variable over the whole layer (a dot keeps
+    its size as the map is zoomed), or None."""
+    whole = getattr(d, "full", None) or d
+    v = getattr(whole, "dot_size_values", None)
+    if v is None or not d.settings.get("dot_size_var"):
+        return None
+    v = np.asarray(v, dtype=float)
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return None
+    return float(v.min()), float(v.max())
+
+
+def dot_diameters(values, lo: float, hi: float, dmin: float, dmax: float) -> np.ndarray:
+    """Each dot's diameter (points): its area grows with the value, from dmin
+    at the lowest to dmax at the highest (a bubble map's usual scaling)."""
+    v = np.asarray(values, dtype=float)
+    frac = np.clip((v - lo) / (hi - lo), 0.0, 1.0) if hi > lo else np.full(v.shape, 0.5)
+    return np.sqrt(dmin ** 2 + frac * (dmax ** 2 - dmin ** 2))
+
+
+def nice_sizes(lo: float, hi: float) -> List[float]:
+    """Three round values for the size key, from lo to hi."""
+    from matplotlib.ticker import MaxNLocator
+    if not hi > lo:
+        return [lo]
+    ticks = [t for t in MaxNLocator(4).tick_values(lo, hi) if lo <= t <= hi]
+    if len(ticks) >= 3:
+        ticks = [ticks[0], ticks[len(ticks) // 2], ticks[-1]]
+    return ticks or [lo, hi]
+
+
+def _label_text(v) -> str:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    if not np.isfinite(f):
+        return ""
+    a = abs(f)
+    return f"{f:.3g}" if a >= 1000 or (0 < a < 0.01) else f"{f:.2f}".rstrip("0").rstrip(".")
+
+
+def place_dot_labels(ax, lon, lat, texts, diam, tr, font_pt: float,
+                     most: int = DOT_LABELS_MAX) -> List[Dict[str, Any]]:
+    """Where each label goes beside its dot (four places tried, the first
+    free one taken), the largest dots first; a label that would cover another
+    label or a dot is left out. Returns [{lon, lat, text, ha, va, dx, dy}]
+    (dx, dy: the offset in points)."""
+    fig = ax.figure
+    try:
+        ax.apply_aspect()                     # (the map's final place on the figure)
+    except Exception:                          # noqa: BLE001
+        pass
+    px = fig.dpi / 72.0
+    lon, lat = np.asarray(lon, float), np.asarray(lat, float)
+    try:
+        if tr is not None and hasattr(ax, "projection"):
+            xy = ax.projection.transform_points(tr, lon, lat)[:, :2]
+        else:
+            xy = np.column_stack([lon, lat])
+        xy = ax.transData.transform(xy)
+    except Exception:                          # noqa: BLE001 - no labels then
+        return []
+    box = ax.get_window_extent()
+    seen = np.isfinite(xy).all(axis=1) & (xy[:, 0] >= box.x0) & (xy[:, 0] <= box.x1) \
+        & (xy[:, 1] >= box.y0) & (xy[:, 1] <= box.y1)
+    r = np.asarray(diam, float) * px / 2.0
+    dots = [(x - rr, y - rr, x + rr, y + rr) for (x, y), rr, ok in zip(xy, r, seen,
+                                                                        strict=True) if ok]
+    placed: List[Tuple[float, float, float, float]] = []
+    out: List[Dict[str, Any]] = []
+    gap = DOT_LABEL_GAP * px
+    pad = 1.0                                  # (pixels round each label: never touching)
+    from matplotlib.font_manager import FontProperties
+    prop = FontProperties(size=font_pt)
+    try:
+        renderer = fig.canvas.get_renderer()
+    except Exception:                          # noqa: BLE001 - estimated then
+        renderer = None
+
+    def extent(text: str) -> Tuple[float, float]:
+        """The label's width and height in pixels, as it will be drawn."""
+        if renderer is not None:
+            try:
+                # Measured as matplotlib will draw it (its line height included).
+                from matplotlib.text import Text
+                probe = Text(0, 0, text, fontproperties=prop)
+                probe.set_figure(fig)
+                bb = probe.get_window_extent(renderer)
+                return bb.width + 2 * pad, bb.height + 2 * pad
+            except Exception:                  # noqa: BLE001
+                pass
+        return len(text) * font_pt * px * 0.62 + 2 * pad, font_pt * px * 1.3 + 2 * pad
+    for i in np.argsort(-np.asarray(diam, float), kind="stable"):
+        if len(out) >= most or not seen[i] or not texts[i]:
+            continue
+        w, h = extent(str(texts[i]))
+        x, y, rr = xy[i, 0], xy[i, 1], r[i]
+        for ha, va, sx, sy in DOT_LABEL_PLACES:
+            cx = x + sx * (rr + gap + w / 2)
+            cy = y + sy * (rr + gap + h / 2)
+            b = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            if b[0] < box.x0 or b[2] > box.x1 or b[1] < box.y0 or b[3] > box.y1:
+                continue
+            hits = any(b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3]
+                       for q in placed)
+            if not hits:
+                hits = any(b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3]
+                           for q in dots if not (q[0] <= x <= q[2] and q[1] <= y <= q[3]))
+            if hits:
+                continue
+            placed.append(b)
+            out.append({"lon": float(lon[i]), "lat": float(lat[i]), "text": str(texts[i]),
+                        "ha": ha, "va": va,
+                        "dx": float(sx * (rr / px + DOT_LABEL_GAP)),
+                        "dy": float(sy * (rr / px + DOT_LABEL_GAP))})
+            break
+    return out
+
+
+def _draw_dots(ax, d: LayerData, tr, cmap, norm, alpha: float, z: float):
+    """Colormap › Grid cells › Dots: a dot of its value's color at each point
+    (a station); a point with no value in Missing data's color, if set. The
+    dots sized by another variable (with a key of sizes), only those another
+    variable lets through, and labels beside them, if the settings say so.
+    Returns (the dots, what a script needs to draw them the same)."""
+    s = d.settings
+    st = dot_style(s)
+    lon, lat, vals = dot_points(d)
+    extra: Dict[str, Any] = {}
+    ok = np.isfinite(vals) & np.isfinite(lon) & np.isfinite(lat)
+    keep = dot_keep(d)
+    if keep is not None and keep.shape == ok.shape:
+        ok &= keep
+        extra["filter"] = {"var": s.get("dot_filter_var"),
+                           "op": "<=" if s.get("dot_filter_op") == "<=" else ">=",
+                           "value": _dot_float(s, "dot_filter_value", 0.0, -1e30, 1e30)}
+    diam = np.full(vals.shape, st["size"])
+    rng = dot_size_range(d)
+    sizes = getattr(d, "dot_size_values", None)
+    if rng is not None and sizes is not None and np.size(sizes) == vals.size:
+        dmin = _dot_float(s, "dot_size_min", 4.0, 1.0, 60.0)
+        dmax = max(dmin, _dot_float(s, "dot_size_max", 20.0, 1.0, 80.0))
+        sv = np.asarray(sizes, dtype=float).ravel()
+        ok &= np.isfinite(sv)
+        diam = dot_diameters(sv, rng[0], rng[1], dmin, dmax)
+        extra["size"] = {"var": s.get("dot_size_var"), "lo": rng[0], "hi": rng[1],
+                         "min": dmin, "max": dmax, "label": getattr(d, "dot_size_label", ""),
+                         "key": bool(s.get("dot_size_legend", True))}
+    kw = dict(marker=st["marker"], edgecolors=st["edge"], linewidths=st["width"],
+              alpha=alpha, **_tkw(tr))
+    missing = s.get("missing_color")
+    gone = ~np.isfinite(vals) & np.isfinite(lon) & np.isfinite(lat)
+    if keep is not None and keep.shape == gone.shape:
+        gone &= keep
+    if missing and gone.any():
+        ax.scatter(lon[gone], lat[gone], s=diam[gone] ** 2, color=missing, zorder=z - 0.01,
+                   **kw)
+    # The biggest dots first, so small ones sit on top and stay in sight.
+    order = np.argsort(-diam[ok], kind="stable")
+    m = ax.scatter(lon[ok][order], lat[ok][order], c=vals[ok][order],
+                   s=diam[ok][order] ** 2, cmap=cmap, norm=norm, zorder=z, **kw)
+    m._cp_dots = True                          # (the legend and colorbar take it as a field)
+    if "size" in extra and s.get("dot_size_legend", True):
+        _dot_size_key(ax, extra["size"], st, z)
+    how = s.get("dot_labels", "off")
+    if how in ("names", "values"):
+        if how == "names":
+            names = getattr(d, "dot_names", None)
+            texts = (np.asarray(names).astype(str).ravel()
+                     if names is not None and np.size(names) == vals.size else None)
+        else:
+            texts = np.array([_label_text(v) for v in vals])
+        if texts is not None:
+            font = _dot_float(s, "dot_label_size", 8.0, 4.0, 30.0)
+            labels = place_dot_labels(ax, lon[ok], lat[ok], texts[ok], diam[ok], tr, font)
+            color = s.get("dot_label_color") or "#1B2638"
+            for lab in labels:
+                ax.annotate(lab["text"], (lab["lon"], lab["lat"]),
+                            xycoords=tr._as_mpl_transform(ax) if tr is not None and
+                            hasattr(tr, "_as_mpl_transform") else "data",
+                            xytext=(lab["dx"], lab["dy"]), textcoords="offset points",
+                            ha=lab["ha"], va=lab["va"], fontsize=font, color=color,
+                            zorder=z + 0.02, annotation_clip=True)
+            extra["labels"] = {"items": labels, "size": font, "color": color}
+        elif how == "names":
+            d.dot_note = d.dot_note or "the points have no names to label them with"
+    return m, extra
+
+
+def _dot_size_key(ax, size: Dict[str, Any], st: Dict[str, Any], z: float) -> None:
+    """A key of the dots' sizes in the map's lower left corner: three round
+    values and their dots, titled by the variable."""
+    from matplotlib.lines import Line2D
+    values = nice_sizes(size["lo"], size["hi"])
+    handles = []
+    for v in values:
+        dm_ = float(dot_diameters([v], size["lo"], size["hi"], size["min"], size["max"])[0])
+        handles.append(Line2D([], [], linestyle="none", marker=st["marker"],
+                              markersize=dm_, markerfacecolor="#BFC6D1",
+                              markeredgecolor="#4B5B73", markeredgewidth=0.8,
+                              label=_label_text(v)))
+    key = ax.legend(handles=handles, title=size.get("label") or size.get("var"),
+                    loc="lower left", frameon=True, framealpha=0.85, fontsize=8,
+                    title_fontsize=8, labelspacing=max(0.6, size["max"] / 28.0),
+                    borderpad=0.6, handletextpad=0.8)
+    key.set_zorder(z + 0.05)
+    key._cp_size_key = True
+    ax.add_artist(key)                          # (the layers' own legend can come after)
 
 
 def _cells_known(d: LayerData) -> bool:
@@ -601,7 +874,11 @@ def _draw_field(ax, d: LayerData, tr) -> Optional[_Bar]:
                 under=cmap(0.0), over=cmap(1.0), bad=cmap(np.nan))
             cmap = end_colors(banded, s, single)
             norm = BoundaryNorm(levels, ncolors=len(mids))
-        if d.grid == "unstructured" and _cells_known(d):
+        dots = cell_mode(d) == "dots"
+        if dots:
+            # A dot at each point (stations): Colormap › Grid cells › Dots.
+            m, dot_extra = _draw_dots(ax, d, tr, cmap, norm, alpha, z)
+        elif d.grid == "unstructured" and _cells_known(d):
             # The cells' corners known (a grid file, or the data's own): each
             # cell drawn as itself (render/cells.py).
             from esdtools.render import cells as _mesh_cells
@@ -641,10 +918,11 @@ def _draw_field(ax, d: LayerData, tr) -> Optional[_Bar]:
                                   alpha=alpha, zorder=z, **_tkw(tr))
         mark_shaded(m)
         entry = _rec({"call": "gridded", "layer": d, "cmap": cmap, "norm": norm,
-                      "extend": extend, "alpha": alpha, "zorder": z, "cyclic": cyclic})
+                      "extend": extend, "alpha": alpha, "zorder": z, "cyclic": cyclic,
+                      **({"dots": {**dot_style(s), **dot_extra}} if dots else {})})
         if cell_mode(d) == "both":
             _draw_cell_edges(ax, d, cyclic, z)  # each cell outlined, over its color
-        if s.get("edge_color") and d.grid != "unstructured":
+        if s.get("edge_color") and d.grid != "unstructured" and not dots:
             _draw_edge(ax, d, cyclic, z)
     if continuous and ticks is None and scaling in ("linear", "power", "twoslope", "midpoint"):
         # Tidy tick values; a continuous bar has no level edges to label.
@@ -853,11 +1131,7 @@ def _hand_spots(ax, sets, spots) -> List[List[List[float]]]:
 def contour_label_options(s: Dict[str, Any]) -> Dict[str, Any]:
     """A contour layer's label settings, checked, as label_contours takes them."""
     def num(key, default, lo, hi):
-        try:
-            v = float(s.get(key))
-        except (TypeError, ValueError):
-            return default
-        return max(lo, min(hi, v)) if math.isfinite(v) else default
+        return clamped(s, key, default, lo, hi)
 
     dec = s.get("label_decimals")
     try:

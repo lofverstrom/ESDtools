@@ -54,6 +54,25 @@ def _text_parts(names) -> Dict[str, Any]:
     return out
 
 
+def clamped(d: Dict[str, Any], key: str, default: float, lo: float, hi: float) -> float:
+    """d[key] as a number held between lo and hi; `default` when it is
+    missing, not a number, or not finite."""
+    try:
+        v = float(d.get(key))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, v)) if math.isfinite(v) else default
+
+
+def ylabel_rotation(d: Dict[str, Any]) -> int:
+    """The y axis title's turn: 0, 90 (the default) or 270 degrees."""
+    try:
+        r = int(d.get("ylabel_rotation", 90))
+    except (TypeError, ValueError):
+        return 90
+    return r if r in (0, 90, 270) else 90
+
+
 #: The parts of TEXT_PART keys, as the Advanced windows edit them.
 TEXT_PART_FIELDS = ("size", "weight", "style", "family", "color", "dx", "dy")
 
@@ -61,11 +80,7 @@ TEXT_PART_FIELDS = ("size", "weight", "style", "family", "color", "dx", "dy")
 def text_part(group: Dict[str, Any], name: str, color: str) -> Dict[str, Any]:
     """One title's (or axis title's) look and nudge, the shared values filled in."""
     def num(key, default, lo, hi):
-        try:
-            v = float(group.get(key))
-        except (TypeError, ValueError):
-            return default
-        return max(lo, min(hi, v)) if math.isfinite(v) else default
+        return clamped(group, key, default, lo, hi)
 
     base = num("size", 12.0, 4.0, 96.0)
     size = num(f"{name}_size", base, 2.0, 96.0) if group.get(f"{name}_size") else base
@@ -121,6 +136,29 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     # Sections, Hovmöllers and lines (the Figure tab): the axes.
     # The legend (Overlays › Legend; render/legend.py): entries from the
     # layers' Legend labels.
+    # The standard regions on a map (Overlays › Standard regions;
+    # core/ref_regions.py): which ("none"; "all", "land", "ocean": the AR6
+    # reference regions; "cmip7": the CMIP7 domains; "list": `codes`), their
+    # edges' color, width and style, and their acronyms (labels, label_size).
+    "regions": {"show": "none", "codes": [], "color": "#B0306A", "width": 1.0,
+                "style": "-", "labels": True, "label_size": 8.0},
+    # A small map in a corner (Overlays › Map inset; render/insets.py): none, a
+    # locator globe, or a zoomed region (`box`: lon0, lon1, lat0, lat1, east
+    # from lon0), its corner, its size (a share of the map's shorter side),
+    # and the color and width of its frame and of the box on the map; `dx`,
+    # `dy` move it from its corner (shares of the map's width and height); the
+    # look of its own map: land, ocean, coastlines, gridlines and their labels
+    # (None: the map style's own color, as a new map with Solid land and ocean
+    # has it; "none": transparent, i.e. not drawn), and `shade` (a color, or
+    # None) filling the view on the globe or the box on the map, `shade_alpha`
+    # its opacity.
+    "inset": {"kind": "none", "corner": "lower left", "size": 0.3,
+              "box": [-30.0, 40.0, 30.0, 72.0], "color": "#D7263D", "width": 1.5,
+              "show_box": True, "dx": 0.0, "dy": 0.0,
+              "land": None, "ocean": None, "coast_color": None, "coast_width": 0.5,
+              "grid_color": "none", "grid_width": 0.4,
+              "label_color": "none", "label_size": 6.0,
+              "shade": None, "shade_alpha": 0.25},
     "legend": {"show": "off", "loc": "best", "title": "", "font_size": 12.0,
                "text_color": None, "frame": True, "face": None, "edge": None,
                "alpha": 0.85, "ncol": 1, "x": 0.02, "y": 0.98, "pad": 0.4, "spacing": 0.5,
@@ -134,6 +172,14 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
                 "y_split_style": "", "y_split_color": None, "y_split_width": 0.8,
                 "x_min": None, "x_max": None, "y_min": None, "y_max": None,
                 "xlabel": "", "ylabel": "",
+                # A line plot's second axis (layers on the right): its title
+                # (empty: the first such layer's name and units).
+                "y2label": "",
+                # Shaded periods and marked dates along the horizontal axis
+                # (core/line_extras.py), as typed, one per line; their colors
+                # (None: a grey of the theme's).
+                "periods_text": "", "dates_text": "", "period_color": None,
+                "date_color": None,
                 # The grid lines: color (None: the theme's), width (pt), style
                 # ("-", "--", ":"), opacity (None: light over a filled plot,
                 # stronger on a line plot); and the ticks' (so the lines')
@@ -321,6 +367,7 @@ _RANGE_AND_LEVELS = {
     "range": "auto",
     "sym_mode": "absmax",          # absmax | max | min | value
     "sym_value": None,
+    "tails": 0.0,                  # Ends: % left out at each end (0, 2, 5: levels.TAILS)
     "levels_text": "",             # manual levels, e.g. "-10, -5, 0, 5, 10" or "0:5:50"
     "levels_as": "edges",          # edges | centers of the colorbar's boxes
     "level_mode": "count",         # count | interval (shown as "Spacing")
@@ -419,9 +466,24 @@ HATCH_PATTERNS = (("╱", "/"), ("╲", "\\"), ("╳", "x"), ("┼", "+"), ("─
 #: along the data's outer edge (render/outline.py, gridded only). None: off.
 _FIELD_EXTRAS = {"one_color": None, "edge_color": None, "edge_width": 1.0,
                  # A gridded layer's cells: "fill" (colors), "both" (colors with
-                 # each cell outlined) or "edges" (the outlines alone: the grid
-                 # itself, no colorbar), in cell_color, cell_width points.
+                 # each cell outlined), "edges" (the outlines alone: the grid
+                 # itself, no colorbar), in cell_color, cell_width points; or
+                 # "dots" (a dot of its color at each point: stations), dot_size
+                 # points across, of shape dot_marker, edged in cell_color and
+                 # cell_width (0: no edge).
                  "cells": "fill", "cell_color": "#333333", "cell_width": 0.4,
+                 "dot_size": 8.0, "dot_marker": "o",
+                 # Dots sized by another variable of the file (dot_size_var: ""
+                 # all alike): diameters from dot_size_min to dot_size_max points,
+                 # the dot's area growing with the value; a key of sizes on the
+                 # map (dot_size_legend). Labels by each dot (dot_labels: "off",
+                 # "names" (a station's name), "values"), dot_label_size points,
+                 # those that would cover another left out. Only the points where
+                 # dot_filter_var is dot_filter_op ">=" or "<=" dot_filter_value
+                 # ("" no filter).
+                 "dot_size_var": "", "dot_size_min": 4.0, "dot_size_max": 20.0,
+                 "dot_size_legend": True, "dot_labels": "off", "dot_label_size": 8.0,
+                 "dot_filter_var": "", "dot_filter_op": ">=", "dot_filter_value": 0.0,
                  # The colorbar's end flags (values below the first level, above
                  # the last): None, the colormap's own end colors.
                  "under_color": None, "over_color": None}
@@ -471,7 +533,23 @@ DEFAULTS: Dict[str, Dict[str, Any]] = {
     # color; marker_edge None: no edge.
     "line": {"color": "#1B2638", "linewidth": 1.6, "linestyle": "-", "marker": "",
              "alpha": 1.0, "values_on": "auto", "series": "line", "markersize": 5.0,
-             "marker_color": None, "marker_edge": None, "marker_edge_width": 0.8},
+             "marker_color": None, "marker_edge": None, "marker_edge_width": 0.8,
+             # Error bars (render/section_render._draw_error): from another
+             # variable of the file, err_mode "pm" (err_var: ± a size) or
+             # "bounds" (err_lo, err_hi: the low and high values); drawn as
+             # err_style "bars", "band" (shaded) or "both"; err_color None: the
+             # line's; the band's opacity, the bars' caps (points).
+             "err_mode": "none", "err_var": "", "err_lo": "", "err_hi": "",
+             "err_style": "band", "err_color": None, "err_alpha": 0.25,
+             "err_capsize": 3.0,
+             # Trend & y axis (core/line_extras.py): the axis the line is
+             # read on ("left", or "right": a second axis of its own); a
+             # trend ("off", "linear": the least-squares straight line,
+             # dashed in the line's color) from trend_from to trend_to (as
+             # typed: 1979, 1991-06; empty: the first, the last), its slope
+             # said in the legend (trend_legend).
+             "y_axis": "left", "trend": "off", "trend_from": "", "trend_to": "",
+             "trend_legend": True},
     "vector": {
         "color": "#1B2638", "alpha": 1.0, "above_fill": True, "draw_order": "auto", "draw_z": None,
         # arrows
@@ -606,6 +684,12 @@ def options_for(stored: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     for key, value in (stored.get("legend") or {}).items():
         if key in out["legend"]:
             out["legend"][key] = value
+    for key, value in (stored.get("regions") or {}).items():
+        if key in out["regions"]:
+            out["regions"][key] = value
+    for key, value in (stored.get("inset") or {}).items():
+        if key in out["inset"]:
+            out["inset"][key] = copy.deepcopy(value)
     if isinstance(stored.get("frame"), dict):
         out["frame"] = {str(k): str(v) for k, v in stored["frame"].items()}
     if isinstance(stored.get("series_words"), dict):

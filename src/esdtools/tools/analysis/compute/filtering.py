@@ -93,7 +93,7 @@ def step_years(cal: Optional[F.Calendar], n: int) -> Tuple[float, str]:
     """The typical step in years (from the dates), and a note when guessed."""
     if cal is None or n < 2:
         return 1.0, "the dates aren't known: periods in steps"
-    t = cal.years + (cal.months - 1) / 12.0 + (cal.days - 1) / 365.25
+    t = cal.decimal_years
     d = np.diff(t)
     d = d[d > 0]
     if not d.size:

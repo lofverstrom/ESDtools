@@ -174,6 +174,14 @@ class FigurePanel(QWidget):
             card.body.addWidget(stacked(C, T, text, edit, none, size))
             self.axis_sizes[key] = size
             self.axis_none[key] = none
+        # A line plot's second axis (lines read on the right: their Trend & y
+        # axis card): shown only while there is one.
+        self.y2label = self._edit("Automatic (the first line on it)")
+        self.y2label.editingFinished.connect(
+            lambda: self._set("y2label", self.y2label.text().strip()))
+        self.y2label_row = stacked(C, T, "Right axis", self.y2label)
+        self.y2label_row.setVisible(False)
+        card.body.addWidget(self.y2label_row)
         # Insert, Text and Gap each named on a line of its own, the controls
         # under it a third each; the numbers along the axes under a divider.
         card.body.addWidget(C.label("Insert", T.LABEL))
@@ -391,6 +399,9 @@ class FigurePanel(QWidget):
         col.addWidget(card)
 
         # -- the plot's own background ----------------------------------------------------
+        # -- shaded periods and marked dates along the horizontal axis -----------
+        col.addWidget(self._build_periods())
+
         card = C.Card("Plot background")
         self.background_reset = self._card_reset(card, "Plot background",
                                                  self.reset_background)
@@ -412,6 +423,89 @@ class FigurePanel(QWidget):
         self._show_title_sizes()
         self._show_text_colors()
         self._show_grid()
+
+    # -- periods and dates (core/line_extras.py) --------------------------------------
+    PERIODS_TIP = ("One period per line: two dates, then its label (if any). 1991-2020 "
+                   "Reference period; 1940 to 1945 War years; 1991-06 to 1993-12. An end "
+                   "counts whole: 2020 is to the end of 2020. Not a time axis: numbers "
+                   "(-30 to 30 Tropics).")
+    DATES_TIP = ("One date per line, then its label (if any): 1991-06-15 Pinatubo; "
+                 "1982-04 El Chichón; 1997.9. Not a time axis: a number.")
+
+    def _build_periods(self):
+        """Shaded periods and marked dates, typed (one per line), with their
+        colors; a line that can't be read is said under the boxes."""
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QPlainTextEdit
+        C, T = self.C, self.T
+        card = C.Card("Periods & dates")
+        self.periods_reset = self._card_reset(card, "Periods & dates", self.reset_periods)
+        self.period_edits: Dict[str, Any] = {}
+        for key, name, holder, tip in (
+                ("periods_text", "Shaded periods", "1991-2020 Reference period",
+                 self.PERIODS_TIP),
+                ("dates_text", "Marked dates", "1991-06-15 Pinatubo", self.DATES_TIP)):
+            box = QPlainTextEdit()
+            box.setPlaceholderText(holder)
+            box.setToolTip(tip)
+            box.setFixedHeight(64)
+            box.setStyleSheet(T.EDIT)
+            box.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+            timer = QTimer(box)
+            timer.setSingleShot(True)
+            timer.setInterval(600)
+            timer.timeout.connect(lambda k=key, b=box: self._set_marks(k, b))
+            box.textChanged.connect(timer.start)
+            card.body.addWidget(stacked(C, T, name, box))
+            self.period_edits[key] = box
+        self.period_swatch = self._text_swatch(
+            "The shaded periods' color (Default: a grey of the theme's)",
+            lambda: self._pick_mark_color("period_color", "Shaded periods"))
+        self.date_swatch = self._text_swatch(
+            "The marked dates' lines' color (Default: a grey of the theme's)",
+            lambda: self._pick_mark_color("date_color", "Marked dates"))
+        named_thirds(C, T, card.body, ["Periods", "Dates"],
+                     [self.period_swatch, self.date_swatch])
+        self.periods_note = C.label("", T.LABEL_SMALL, wrap=True)
+        self.periods_note.setVisible(False)
+        card.body.addWidget(self.periods_note)
+        self._show_mark_colors()
+        return card
+
+    def _time_x(self):
+        return getattr(self, "_x_is_time", True)
+
+    def _set_marks(self, key: str, box) -> None:
+        text = box.toPlainText()
+        self._say_marks()
+        self._set(key, text)
+
+    def _say_marks(self) -> None:
+        from esdtools.core import line_extras as LE
+        time = self._time_x()
+        bad = LE.periods(self.period_edits["periods_text"].toPlainText(), time)[1]
+        bad += LE.marks(self.period_edits["dates_text"].toPlainText(), time)[1]
+        self.periods_note.setText("Left out: " + "; ".join(bad) + "." if bad else "")
+        self.periods_note.setVisible(bool(bad))
+
+    def _pick_mark_color(self, key: str, title: str):
+        color = studio_ui.pick_color(self._sec.get(key) or "#8A94A6", title, self,
+                                     allow_auto=True, allow_none=False)
+        if color is None:
+            return
+        self._set(key, color if color.startswith("#") else None)
+        self._show_mark_colors()
+
+    def _show_mark_colors(self):
+        for key, sw in (("period_color", self.period_swatch), ("date_color", self.date_swatch)):
+            c = self._sec.get(key)
+            sw.set_color(c or "#8A94A6", auto=not c)
+
+    def reset_periods(self, ask: bool = True) -> bool:
+        keys = ("periods_text", "dates_text", "period_color", "date_color")
+        if not self._reset_section(keys, "Periods & dates", ask):
+            return False
+        return True
 
     # ------------------------------------------------------------------------------
     def _edit(self, placeholder: str) -> QLineEdit:
@@ -486,15 +580,21 @@ class FigurePanel(QWidget):
         g.setHorizontalSpacing(8)
         g.setVerticalSpacing(3)
         self.range_edits: Dict[str, QLineEdit] = {}
-        for c, (axis, text) in enumerate((("x", "Horizontal"), ("y", "Vertical"))):
-            for k, end in enumerate(("min", "max")):
+        # Min and Max named above their columns, an axis a row (as Every and
+        # From in Grid & ticks): narrow enough for the column, no sideways cut.
+        for k, end in enumerate(("Min", "Max"), 1):
+            g.addWidget(C.label(end, T.LABEL), 0, k)
+        for r, (axis, text) in enumerate((("x", "Horizontal"), ("y", "Vertical")), 1):
+            g.addWidget(C.label(text, T.LABEL), r, 0)
+            for k, end in enumerate(("min", "max"), 1):
                 key = f"{axis}_{end}"
-                g.addWidget(C.label(f"{text} {end}", T.LABEL), 0, 2 * c + k)
                 edit = self._edit(end)
                 edit.setMinimumWidth(40)
+                edit.setToolTip(f"The {text.lower()} axis' {'lowest' if end == 'min' else 'highest'}"
+                                " value shown (empty: the data's own)")
                 edit.editingFinished.connect(lambda k_=key, e=edit: self._set_number(k_, e))
-                g.addWidget(edit, 1, 2 * c + k)
-                g.setColumnStretch(2 * c + k, 1)
+                g.addWidget(edit, r, k)
+                g.setColumnStretch(k, 1)
                 self.range_edits[key] = edit
         card.body.addWidget(holder)
 
@@ -622,7 +722,7 @@ class FigurePanel(QWidget):
     @staticmethod
     def axis_label_keys():
         return tuple(k for k in mr.DEFAULT_OPTIONS["section"]
-                     if k.startswith(("xlabel", "ylabel", "label_")) or k == "tick_size")
+                     if k.startswith(("xlabel", "ylabel", "y2label", "label_")) or k == "tick_size")
 
     def _reset_section(self, keys, what: str, ask: bool) -> bool:
         if ask and not self._ask(what):
@@ -930,6 +1030,16 @@ class FigurePanel(QWidget):
                     extent[axis] = lo_hi if old is None else (min(old[0], lo_hi[0]),
                                                               max(old[1], lo_hi[1]))
         self._extent = extent
+        # A time along x (periods and dates are dates), and a line on the right.
+        try:
+            xs = [_value_axis(d)[0] for d in layers or ()]
+            # (the first time axis's calendar: the dates typed are read in it)
+            from esdtools.core import line_extras as LE
+            self._x_is_time = next((LE.axis_time(a) for a in xs if LE.axis_time(a)), False)
+            from esdtools.render.section_render import on_right_axis
+            self.y2label_row.setVisible(any(on_right_axis(d) for d in layers or ()))
+        except Exception:                      # noqa: BLE001 - (not drawn layers)
+            pass
         try:
             from esdtools.render.section_render import y_inverted
             self._auto_down = bool(y_inverted(list(layers or ()), {"y_invert": "auto"}))
@@ -1080,6 +1190,14 @@ class FigurePanel(QWidget):
             self._advanced_notes()
             self.xlabel.setText(self._sec.get("xlabel") or "")
             self.ylabel.setText(self._sec.get("ylabel") or "")
+            self.y2label.setText(self._sec.get("y2label") or "")
+            for key, box in self.period_edits.items():
+                if box.toPlainText() != str(self._sec.get(key) or ""):
+                    box.blockSignals(True)
+                    box.setPlainText(str(self._sec.get(key) or ""))
+                    box.blockSignals(False)
+            self._show_mark_colors()
+            self._say_marks()
             self._show_invert()
             box = self.grid_style
             box.setCurrentIndex(max(0, box.findData(self._sec.get("grid_style"))))

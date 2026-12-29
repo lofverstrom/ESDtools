@@ -242,12 +242,8 @@ def _plausible(segs):
     ok = (np.abs(lat) <= 90.0 + 1e-9).all(axis=1)
     segs = segs[ok]
     if len(segs) > 4:
-        a = np.deg2rad(segs[:, 0])
-        b = np.deg2rad(segs[:, 1])
-        xyz_a = np.stack([np.cos(a[:, 1]) * np.cos(a[:, 0]), np.cos(a[:, 1]) * np.sin(a[:, 0]),
-                          np.sin(a[:, 1])], -1)
-        xyz_b = np.stack([np.cos(b[:, 1]) * np.cos(b[:, 0]), np.cos(b[:, 1]) * np.sin(b[:, 0]),
-                          np.sin(b[:, 1])], -1)
+        xyz_a = _xyz(segs[:, 0, 0], segs[:, 0, 1])
+        xyz_b = _xyz(segs[:, 1, 0], segs[:, 1, 1])
         length = np.linalg.norm(xyz_a - xyz_b, axis=1)
         typical = np.median(length[length > 0]) if (length > 0).any() else 0.0
         if typical > 0:
@@ -255,6 +251,8 @@ def _plausible(segs):
     return segs
 
 
+# Copies of core/geo.xyz and lonlat, kept here because export/export_code.py
+# copies this module's functions into scripts that run without ESD tools.
 def _xyz(lon, lat):
     lo, la = np.deg2rad(lon), np.deg2rad(lat)
     return np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], -1)

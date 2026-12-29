@@ -375,7 +375,7 @@ MORE: Tuple[Analysis, ...] = (
          Option("deseason", "Remove the seasonal cycle first", "check", default=True,
                 tip="Each calendar month's mean (the time mean for yearly data): the "
                     "result is filtered anomalies"),
-         Option("area_weight", "Weight the area mean by cos(latitude)", "check",
+         Option("area_weight", "Weight the area mean by each cell's area", "check",
                 default=True, when=("of", ("mean",)))),
         ready=True, order=35),
     Analysis(
@@ -472,7 +472,7 @@ MORE: Tuple[Analysis, ...] = (
                 default=True, when=("method", IN_TIME)),
          Option("confidence", "Confidence level", "float", default=0.95, minimum=0.5,
                 maximum=0.999, when=("method", IN_TIME)),
-         Option("area_weight", "Weight the area mean by cos(latitude)", "check",
+         Option("area_weight", "Weight the area mean by each cell's area", "check",
                 default=True, when=("method", IN_TIME)),
          Option("pc_mode", "PC (with an EOF result as the second input)", "int", default=1,
                 minimum=1, maximum=50, when=("method", ("cross",)))),

@@ -163,8 +163,7 @@ def _hex(text: str) -> Tuple[float, float, float]:
 
 
 def to_hex(rgb: np.ndarray) -> List[str]:
-    rgb = np.clip(np.atleast_2d(rgb)[..., :3], 0.0, 1.0)
-    return ["#" + "".join(f"{int(round(c * 255)):02X}" for c in row) for row in rgb]
+    return [CM.rgb_to_hex(row) for row in np.atleast_2d(rgb)[..., :3]]
 
 
 # sRGB <-> linear light: core/color_math's.

@@ -22,10 +22,9 @@ round the globe when the grid is global; missing neighbours left out); on a
 curvilinear grid or a mesh it takes the nearest grid point (by distance on
 the sphere: scipy's cKDTree on unit vectors when scipy is there).
 
-Borrowed: the great circle between two points by spherical linear
-interpolation of their unit vectors (Shoemake's slerp, as in "Aviation
-Formulary", intermediate points on a great circle:
-https://edwilliams.org/avform147.htm#Intermediate); the haversine distance.
+Borrowed: the path between two points and the distances along it are
+geodesics on WGS84 (core/geo.geodesic_points and distance_km: cartopy's
+Geodesic).
 """
 from __future__ import annotations
 
@@ -35,8 +34,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from esdtools.core import geo
 from esdtools.core.geo import EARTH_KM, haversine_km  # noqa: F401  (PS.EARTH_KM)
-from esdtools.core.geo import lonlat as _lonlat, xyz as _unit
 
 PATH_DIM = "path"
 MIN_SAMPLES = 40
@@ -108,7 +107,7 @@ def densify(points: Sequence[Sequence[float]], step_km: float
     samples along the great circles between the points, about `step_km`
     apart (between MIN_SAMPLES and MAX_SAMPLES in all), every corner one."""
     pts = np.asarray(points, float)
-    seg = np.array([float(haversine_km(pts[i, 0], pts[i, 1], pts[i + 1, 0], pts[i + 1, 1]))
+    seg = np.array([float(geo.distance_km(pts[i, 0], pts[i, 1], pts[i + 1, 0], pts[i + 1, 1]))
                     for i in range(len(pts) - 1)])
     total = float(seg.sum())
     if total <= 0:
@@ -119,17 +118,10 @@ def densify(points: Sequence[Sequence[float]], step_km: float
     corners = [0.0]
     for i, d in enumerate(seg):
         n = max(2, int(round(n_total * d / total)) + 1)
-        a, b = _unit(pts[i, 0], pts[i, 1]), _unit(pts[i + 1, 0], pts[i + 1, 1])
-        omega = math.acos(float(np.clip(np.dot(a, b), -1.0, 1.0)))
+        lo, la = geo.geodesic_points(pts[i, 0], pts[i, 1], pts[i + 1, 0], pts[i + 1, 1], n)
         t = np.linspace(0.0, 1.0, n)
-        if i > 0:
-            t = t[1:]                          # (the corner is the last segment's end)
-        if omega < 1e-12:
-            v = np.repeat(a[None, :], t.size, axis=0)
-        else:
-            s = math.sin(omega)
-            v = (np.sin((1 - t) * omega)[:, None] * a + np.sin(t * omega)[:, None] * b) / s
-        lo, la = _lonlat(v)
+        if i > 0:                              # (the corner is the last segment's end)
+            t, lo, la = t[1:], lo[1:], la[1:]
         lons.append(lo)
         lats.append(la)
         dists.append(start + t * d)
@@ -181,12 +173,8 @@ def _frac_index(coords: np.ndarray, targets: np.ndarray, periodic: bool
 
 def _nearest(lon2d, lat2d, lons, lats) -> np.ndarray:
     """The flat index of the grid point nearest each sample (on the sphere)."""
-    grid = _unit(np.ravel(lon2d), np.ravel(lat2d))
-    ok = np.all(np.isfinite(grid), axis=1)
-    where = np.flatnonzero(ok)
-    from scipy.spatial import cKDTree
-    _d, k = cKDTree(grid[ok]).query(_unit(lons, lats))
-    return where[k]
+    from esdtools.core.geo import nearest
+    return nearest(lon2d, lat2d, lons, lats)[0]
 
 
 def _pick(da, dims: Sequence[str], indices: Sequence[np.ndarray]):

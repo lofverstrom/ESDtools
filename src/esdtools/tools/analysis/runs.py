@@ -98,7 +98,8 @@ def predictor_series(session: Session, item: Input, second: Dict[str, Any], pc_m
             from esdtools.tools.analysis.compute.eof import on_space
             c = da[var.lat_name]
             if set(c.dims) <= set(space):
-                w = np.cos(np.deg2rad(on_space(c.values, c.dims, space, vals.shape[1:])))
+                from esdtools.core.preprocess import lat_area_weights
+                w = lat_area_weights(on_space(c.values, c.dims, space, vals.shape[1:]))
         w = np.ones(vals.shape[1:]) if w is None else w
         flat = vals.reshape(vals.shape[0], -1)
         ww = np.broadcast_to(w.reshape(-1), flat.shape)

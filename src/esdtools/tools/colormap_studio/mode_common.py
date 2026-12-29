@@ -873,6 +873,82 @@ class BoxKeysMixin:
         first = colors[0]
         return first if all(c == first for c in colors) else None
 
+    # -- shared by both tabs' controls -----------------------------------------
+    def set_ends_mode(self, mode: str):
+        """Empty boxes at the ends: stretch the colors that remain over the
+        whole colormap, or hold the end color across them (ends_row)."""
+        self.ends_mode = ENDS_HOLD if mode == ENDS_HOLD else ENDS_STRETCH
+        show_ends_mode(self)
+        self._emit()
+
+    def set_drag_mode(self, mode: str):
+        """Choose what a drag does, and show which is active."""
+        self.drag_mode = DRAG_SWAP if mode == DRAG_SWAP else DRAG_MOVE
+        for btn, value in ((self.drag_move_btn, DRAG_MOVE),
+                           (self.drag_swap_btn, DRAG_SWAP)):
+            active = value == self.drag_mode
+            btn.setChecked(active)
+            btn.setStyleSheet(UI_SEGMENT_ACTIVE if active else UI_SEGMENT_IDLE)
+
+    def _nearest_color(self, start: int, step: int) -> Optional[str]:
+        """The first real color at or beyond `start`, walking in `step`: an
+        empty box is a hole, so an insert next to one blends with whatever
+        lies past it rather than treating "no color" as a color."""
+        i = start
+        while 0 <= i < len(self.hex_colors):
+            if self.hex_colors[i]:
+                return self.hex_colors[i]
+            i += step
+        return None
+
+    def _select_index_factory(self, index: int):
+        def _select(_swatch):
+            # Shift extends the range from the anchor; a plain click starts a
+            # new one there. The tab takes the keyboard, so arrows, Backspace
+            # and Ctrl/Cmd+C / V act on the boxes rather than a text field.
+            self.setFocus()
+            self.select_box(index, extend=selection_modifier_held())
+        return _select
+
+
+class SourceListMixin:
+    """The colormap-to-start-from dropdowns (package, category, colormap)
+    shared by Rebalance and Discretize. The host supplies source_key,
+    source_name, the three combos, _available_names and _on_source_changed."""
+
+    def _populate_sources(self, prefer: Optional[str] = None) -> str:
+        names = self._available_names()
+        if not names:
+            self.source_key = cu.MATPLOTLIB_SOURCE
+            names = cu.all_colormap_names()
+        keep = prefer if prefer in names else None
+        selected = self.source_combo.set_names(names, keep)
+        sync_category_items(self.cat_combo, self.source_key)
+        return selected
+
+    def refresh_sources(self):
+        """Re-read the source list, for when this tab comes back into view.
+
+        The other tabs have been publishing while this one was hidden, so
+        both the list of this project's colormaps and the swatches beside
+        them may be out of date. Keeps the current selection if it is still
+        there. (Discretize's boxes are left alone: they hold your edits, and
+        importing again is a thing you ask for, not something that happens
+        because you changed tabs.)
+        """
+        if self.source_key == cu.STUDIO_SOURCE:
+            self._populate_sources(prefer=self.source_name)
+        self.source_combo.refresh_studio_icons()
+
+    def _on_package_changed(self, _index: int):
+        key = _selected_source(self.package_combo)
+        if key == self.source_key:
+            return
+        self.source_key = key
+        selected = self._populate_sources(prefer=self.source_name)
+        if selected and selected != self.source_name:
+            self._on_source_changed(selected)
+
 
 def clipboard_set_text(text: str):
     app = QApplication.instance()

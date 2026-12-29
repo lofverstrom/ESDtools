@@ -15,7 +15,8 @@ the way the last one of its kind was left.
     group = folding.attach("layer:filled", panel.col, summaries=fn)
 
 `attach` finds the tab's cards (controls.Card with a heading), puts the
-Fold all / Unfold all button in the tab's top row, and follows the setting.
+Fold all / Unfold all button in the tab's top row, and follows the setting;
+and puts Find a setting (ui/finder.py) under that row.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from typing import Callable, Dict, List, Optional
 
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-#: The preference (app_settings): "open" | "fold".
+#: The preference (core/settings.py): "open" | "fold".
 PREF = "cards"
 OPEN, FOLD = "open", "fold"
 
@@ -34,7 +35,7 @@ _GROUPS: List["weakref.ref"] = []
 
 def mode() -> str:
     try:
-        from esdtools.app import app_settings as prefs
+        from esdtools.core import settings as prefs
         return FOLD if str(prefs.get(PREF)) == FOLD else OPEN
     except Exception:                          # noqa: BLE001 - (no settings): open
         return OPEN
@@ -146,6 +147,20 @@ class FoldGroup:
             toggle.clicked.connect(lambda _c=False: self.fold_all(not self.all_folded()))
         self.apply()
 
+    def add(self, card) -> None:
+        """A card made after the tab (the Plot page's Caption): folding with the rest."""
+        if card in self.cards:
+            return
+        self.cards.append(card)
+        if self.summaries is not None and card.summary_fn is None:
+            card.summary_fn = (lambda c=card: self.summaries(c.title()))
+        card.foldToggled.connect(lambda on, c=card: self._toggled(c, on))
+        on = foldable()
+        card.set_foldable(on)
+        if on:
+            card.set_folded(is_folded(self.kind, card.title()))
+        self._show_toggle()
+
     def _toggled(self, card, on: bool) -> None:
         remember(self.kind, card.title(), on)
         self._show_toggle()
@@ -243,4 +258,8 @@ def attach(kind: str, col, summaries: Optional[Callable[[str], str]] = None,
         toggle = bar = None
     group = FoldGroup(kind, cards, toggle, bar, summaries)
     _GROUPS.append(weakref.ref(group))
+    # Find a setting (ui/finder.py): the search box under the tab's top row,
+    # searching the tab's boxes as they are then (a layer's change with its type).
+    from esdtools.ui import finder
+    group.finder = finder.attach(col, head, cards=lambda: find_cards(col))
     return group

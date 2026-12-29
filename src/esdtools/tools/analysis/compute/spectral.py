@@ -126,29 +126,25 @@ def chi2_ppf(p: float, dof) -> np.ndarray:
 
 
 def taper(name: str, n: int) -> np.ndarray:
-    if name == "hann":
-        return np.hanning(n) if n > 1 else np.ones(n)
-    if name == "hamming":
-        return np.hamming(n) if n > 1 else np.ones(n)
-    if name == "tukey":                       # 10% cosine taper at each end
-        w = np.ones(n)
-        m = max(1, int(0.05 * n))
-        ramp = 0.5 * (1 - np.cos(np.pi * np.arange(m) / m))
-        w[:m], w[n - m:] = ramp, ramp[::-1]
-        return w
-    return np.ones(n)
+    """The taper of `n` points: Hann and Hamming (symmetric), or a 10% cosine
+    taper ("tukey": 5% at each end, Bloomfield 1976), or none. Borrowed:
+    scipy.signal.get_window and scipy.signal.windows.tukey."""
+    if n <= 1 or name not in ("hann", "hamming", "tukey"):
+        return np.ones(n)
+    if name == "tukey":
+        from scipy.signal.windows import tukey
+        return tukey(n, 0.1)
+    from scipy.signal import get_window
+    return get_window(name, n, fftbins=False)
 
 
 def prepare(y: np.ndarray, how: str) -> np.ndarray:
-    """Columns of `y` (steps × columns, no NaN) without their mean or linear trend."""
+    """Columns of `y` (steps × columns, no NaN) without their mean or linear
+    trend. Borrowed: scipy.signal.detrend (type "constant" or "linear")."""
     if how == "none":
         return y
-    if how == "mean":
-        return y - y.mean(axis=0)
-    t = np.arange(y.shape[0], dtype=float)
-    t -= t.mean()
-    slope = (t[:, None] * y).sum(axis=0) / (t * t).sum()
-    return y - y.mean(axis=0) - t[:, None] * slope
+    from scipy.signal import detrend
+    return detrend(y, axis=0, type="constant" if how == "mean" else "linear")
 
 
 def lag1(y: np.ndarray) -> np.ndarray:
@@ -176,59 +172,44 @@ def _one_sided(P: np.ndarray, n: int) -> np.ndarray:
 
 
 def periodogram(y: np.ndarray, dt: float, window: str = "hann") -> Tuple[np.ndarray, np.ndarray]:
-    """(frequency, one-sided density) of each column of `y` (steps × columns)."""
+    """(frequency, one-sided density) of each column of `y` (steps × columns).
+    Borrowed: scipy.signal.periodogram (density scaling, the taper above)."""
+    from scipy.signal import periodogram as sp_periodogram
     n = y.shape[0]
-    w = taper(window, n)
-    X = np.fft.rfft(y * w[:, None], axis=0)
-    P = (np.abs(X) ** 2) * dt / (w * w).sum()
-    return np.fft.rfftfreq(n, dt), _one_sided(P, n)
+    return sp_periodogram(y, fs=1.0 / dt, window=taper(window, n), detrend=False,
+                          scaling="density", axis=0)
 
 
 def daniell(P: np.ndarray, m: int) -> np.ndarray:
-    """A running mean of `m` (odd) neighbouring frequencies, along the first axis."""
+    """A running mean of `m` (odd) neighbouring frequencies, along the first
+    axis, mirrored at the ends. Borrowed: scipy.ndimage.uniform_filter1d
+    (mode "mirror": d c b | a b c d, the end value not repeated)."""
+    from scipy.ndimage import uniform_filter1d
     m = int(m) | 1
     if m <= 1:
         return P
-    half = m // 2
-    padded = np.pad(P, ((half, half),) + ((0, 0),) * (P.ndim - 1), mode="reflect")
-    c = np.cumsum(padded, axis=0)
-    c = np.concatenate([np.zeros((1,) + P.shape[1:]), c], axis=0)
-    return (c[m:] - c[:-m]) / m
-
-
-def _segments(n: int, seg: int) -> List[int]:
-    step = max(1, seg // 2)
-    return list(range(0, n - seg + 1, step))
+    return uniform_filter1d(np.asarray(P, dtype=float), m, axis=0, mode="mirror")
 
 
 def welch(y: np.ndarray, dt: float, seg: int, window: str = "hann",
           other: Optional[np.ndarray] = None):
     """Welch's average over 50%-overlapping segments of `seg` steps, each
     without its mean and tapered: (frequency, density of y, K) or, with
-    `other`, (frequency, Pyy, Poo, Pyo cross, K)."""
+    `other`, (frequency, Pyy, Poo, Pyo cross, K). Borrowed: scipy.signal.welch
+    and scipy.signal.csd (detrend "constant", the mean of the segments)."""
+    from scipy.signal import csd, welch as sp_welch
     n = y.shape[0]
     seg = int(min(seg, n))
-    starts = _segments(n, seg)
-    w = taper(window, seg)
-    scale = dt / (w * w).sum()
-    Pyy = Poo = Pyo = 0.0
-    for s in starts:
-        a = y[s:s + seg]
-        a = a - a.mean(axis=0)
-        A = np.fft.rfft(a * w[:, None], axis=0)
-        Pyy = Pyy + np.abs(A) ** 2
-        if other is not None:
-            b = other[s:s + seg]
-            b = b - b.mean(axis=0)
-            B = np.fft.rfft(b * w[:, None], axis=0)
-            Poo = Poo + np.abs(B) ** 2
-            Pyo = Pyo + A * np.conj(B)
-    k = len(starts)
-    f = np.fft.rfftfreq(seg, dt)
+    step = max(1, seg // 2)
+    k = len(range(0, n - seg + 1, step))
+    kw = dict(fs=1.0 / dt, window=taper(window, seg), nperseg=seg, noverlap=seg - step,
+              detrend="constant", scaling="density", axis=0)
+    f, Pyy = sp_welch(y, **kw)
     if other is None:
-        return f, _one_sided(Pyy * scale / k, seg), k
-    return (f, _one_sided(Pyy * scale / k, seg), _one_sided(Poo * scale / k, seg),
-            _one_sided(Pyo * scale / k, seg), k)
+        return f, Pyy, k
+    _f, Poo = sp_welch(other, **kw)
+    _f, Pyo = csd(other, y, **kw)          # (scipy's is conj(first) x second)
+    return f, Pyy, Poo, Pyo, k
 
 
 def welch_dof(k: int, window: str) -> float:

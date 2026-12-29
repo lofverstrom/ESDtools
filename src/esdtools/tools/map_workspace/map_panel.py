@@ -396,6 +396,7 @@ class MapPanel(QWidget):
         # default, after asking (as a layer's Reset layer).
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(8)                      # (as every tab's top row)
         top.addWidget(C.label("Map", T.LABEL_STRONG), 1)
         self.reset_btn = C.ghost_button(
             "Reset map", lambda _c=False: self.reset_all(),
@@ -698,7 +699,8 @@ class MapPanel(QWidget):
         fill_head = QHBoxLayout()
         fill_head.setSpacing(6)
         self.fill_label = C.label("Land & ocean colors (for both kinds of fill)"
-                                  if self._with_layers else "Land & ocean colors", T.LABEL_SMALL)
+                                  if self._with_layers else "Land & ocean colors", T.LABEL_SMALL,
+                                  wrap=True)       # (on two lines rather than a wider tab)
         fill_head.addWidget(self.fill_label, 1)
         self.fill_reset = C.ghost_button("Reset both", self._reset_fills,
                                          "Put both colors back to the style's", height=24, pad_x=8)

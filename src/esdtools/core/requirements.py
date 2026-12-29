@@ -24,7 +24,7 @@ PYTHON_MIN: Tuple[int, int] = (3, 11)
 #: what it does here). In pyproject.toml's order.
 CORE: Sequence[Tuple[str, str, str]] = (
     ("PySide6", "6.5", "the windows (Qt)"),
-    ("numpy", "", "the numbers"),
+    ("numpy", "2.0", "the numbers"),
     ("xarray", "2023.1", "reading and slicing the data"),
     ("netCDF4", "", "NetCDF and HDF5 files"),
     ("cftime", "", "model calendars (noleap, 360_day)"),

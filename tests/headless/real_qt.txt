@@ -56,6 +56,7 @@ studio_smoke.py
 themecheck.py light
 themecheck.py dark
 themecheck.py afterglow
+colormap_recolor_test.py
 colormap_studio_test.py
 contours_test.py
 exercise_test.py

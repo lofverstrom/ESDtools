@@ -315,7 +315,7 @@ def check_frames_like_figures():
     """Save frames' look as Save figure has it (background, margins, what, the shaded fields in a PDF or SVG), and Save figure's "Shaded fields" choice (headless)."""
     from esdtools.core import map_bridge as mb  # noqa: E402
     mb.available = lambda: (True, "")
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
 
     store = {}
     prefs.get = lambda key: store.get(key, prefs.DEFAULTS[key])
@@ -388,7 +388,7 @@ def check_save_this_frame():
         "nothing on the map: nothing to save"
 
     # -- (3) units in parentheses, Settings › Units in -------------------------------------
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     from esdtools.app import settings_page  # noqa: E402
     from esdtools.core import unit_text  # noqa: E402
     assert prefs.DEFAULTS["unit_brackets"] == "parens" and unit_text.BRACKETS == "parens"

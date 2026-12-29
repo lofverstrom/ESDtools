@@ -43,12 +43,13 @@ STUDIO_SOURCE = "studio"
 STUDIO_NAMES = {
     "splice": "Splice tab",
     "rebalance": "Rebalance tab",
+    "recolor": "Recolor tab",
     "discretize": "Discretize tab",
     "scratch": "From scratch tab",
     "image": "From image tab",
 }
 #: Sidebar order, so the dropdown lists them the way the tabs are listed.
-STUDIO_ORDER = ("splice", "rebalance", "discretize", "image", "scratch")
+STUDIO_ORDER = ("splice", "rebalance", "recolor", "discretize", "image", "scratch")
 _STUDIO_BY_NAME = {label: key for key, label in STUDIO_NAMES.items()}
 
 #: key -> the colors that tab last published.

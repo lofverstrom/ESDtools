@@ -197,16 +197,20 @@ def _two_sided_p(t, dof):
 
 
 def welch_p(na, ma, va, nb, mb, vb):
-    """Welch's two-sample t-test, point by point: the two-sided p-value."""
-    # Borrowed: scipy.stats.ttest_ind(equal_var=False)'s statistic and
-    # Welch-Satterthwaite degrees of freedom (see the module).
-    with np.errstate(invalid="ignore", divide="ignore"):
-        qa, qb = va / na, vb / nb
-        se2 = qa + qb
-        t = (ma - mb) / np.sqrt(se2)
-        dof = se2 * se2 / (qa * qa / (na - 1) + qb * qb / (nb - 1))
-        ok = (na > 1) & (nb > 1) & (se2 > 0)
-        return np.where(ok, _two_sided_p(t, np.where(ok, dof, 1.0)), np.nan)
+    """Welch's two-sample t-test, point by point, from each sample's size,
+    mean and variance: the two-sided p-value (NaN where a sample has one
+    value or both have no spread). Borrowed: scipy.stats.ttest_ind_from_stats
+    (equal_var=False: Welch's t and the Welch-Satterthwaite degrees of freedom)."""
+    import warnings
+    from scipy.stats import ttest_ind_from_stats
+    na, nb = np.asarray(na, float), np.asarray(nb, float)
+    va, vb = np.asarray(va, float), np.asarray(vb, float)
+    with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        ok = (na > 1) & (nb > 1) & (va / na + vb / nb > 0)
+        p = ttest_ind_from_stats(ma, np.sqrt(va), na, mb, np.sqrt(vb), nb,
+                                 equal_var=False).pvalue
+    return np.where(ok, p, np.nan)
 
 
 def new_value_p(x, nb, mb, vb):

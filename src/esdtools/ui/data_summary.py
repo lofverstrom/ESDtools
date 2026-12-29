@@ -354,8 +354,12 @@ class NumbersDialog(QDialog):
         self.copy_btn = C.ghost_button("Copy the numbers", self.copy_numbers,
                                        "Copy the table as text", height=32, pad_x=12)
         foot.addWidget(self.copy_btn)
+        self.save_btn = C.ghost_button("Save…", self.save_numbers,
+                                       "Save the statistics as a CSV, text or Excel file",
+                                       height=32, pad_x=12)
+        foot.addWidget(self.save_btn)
         foot.addStretch(1)
-        foot.addWidget(C.primary_button("Close", self.close))
+        foot.addWidget(C.danger_button("Close", self.close, "Close this window"))
         col.addLayout(foot)
 
     def _place_axes(self):
@@ -448,7 +452,7 @@ class NumbersDialog(QDialog):
         if self._units:
             parts.append(f"In {self._units}. Minimum to maximum, mean and spread count every "
                          f"grid value alike; the area-weighted ones weigh each by "
-                         f"cos(latitude).")
+                         f"its area (its latitude band's).")
         if note:
             parts.append(note)
         self.table_note.setText(" ".join(parts))
@@ -612,6 +616,36 @@ class NumbersDialog(QDialog):
         if board is not None:
             board.setText(text)
         return text
+
+    def save_numbers(self, path: str = "") -> str:
+        """Save… : the statistics (every field shown) to a CSV, text or Excel
+        file (core/stats.save_numbers). Returns the file written, or ""."""
+        if not self._summaries:
+            return ""
+        if not path:
+            from PySide6.QtWidgets import QFileDialog
+            name = (self._fields[0].name if self._fields else "data") or "data"
+            safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in name).strip("_")
+            filters = ";;".join(f"{words} (*{ext})" for ext, words in stats.SAVE_KINDS)
+            path, chosen = QFileDialog.getSaveFileName(self, "Save the statistics",
+                                                       f"{safe or 'data'}_statistics.csv",
+                                                       filters)
+            if not path:
+                return ""
+            import os
+            if not os.path.splitext(path)[1]:
+                ext = next((e for e, w in stats.SAVE_KINDS if chosen.startswith(w)), ".csv")
+                path += ext
+        try:
+            kind = stats.save_numbers(path, [f.name for f in self._fields],
+                                      list(self._summaries), self._units)
+        except Exception as exc:               # noqa: BLE001 - said, not raised
+            self.table_note.setText(f"Couldn't save the statistics: {exc}")
+            self.table_note.setVisible(True)
+            return ""
+        self.table_note.setText(f"Saved as {kind}: {path.rsplit('/', 1)[-1]}")
+        self.table_note.setVisible(True)
+        return path
 
     # -- the histogram -------------------------------------------------------
     def draw(self):

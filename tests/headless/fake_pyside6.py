@@ -632,6 +632,9 @@ class QWidget(QObject):
     def isVisibleTo(self, *a):
         return self._visible
 
+    def isHidden(self):
+        return not self._visible
+
     def show(self):
         self._visible = True
 
@@ -1664,8 +1667,9 @@ class _FigureCanvas(QWidget):
 #: stand-ins, or take the path for when these are missing). Where they are
 #: installed, install() hides them, so the checks see the same world
 #: everywhere; tests/real tests the real ones. CP_HEADLESS_REAL=1: don't hide.
+#: (shapely is not hidden: Sketch Studio's shapes are built on it.)
 HIDDEN = ("xarray", "cartopy", "netCDF4", "h5netcdf", "dask", "cftime", "cmocean",
-          "cmcrameri", "colorcet", "pyproj", "shapely", "xesmf", "numba", "statsmodels",
+          "cmcrameri", "colorcet", "pyproj", "xesmf", "numba", "statsmodels",
           "pooch", "zarr", "cmasher", "palettable")
 
 

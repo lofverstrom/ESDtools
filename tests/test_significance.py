@@ -145,7 +145,7 @@ def test_caption():
     assert "base period 1990–1999" in text and "weighted by its length" in text, text
     assert "Dots mark where the anomaly is statistically significant at 95%" in text, text
     assert "Map: Robinson projection." in text
-    assert text.endswith(")."), text and "Made with Plot Studio" in text
+    assert text.endswith(")."), text and "Made with ESD tools" in text
 
 
 def test_dots_drawn_on_the_map():

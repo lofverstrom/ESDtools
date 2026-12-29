@@ -19,7 +19,7 @@ view. Two columns of groups, each under its name and a line:
     Behind [Automatic] [None]             Layer order [7]  (higher: on top)
            [Halo]      [Box]              FIGURE
     Fill [  ]  Edge [  ]                  Background [  ] round the map
-    Edge width [0.5 pt]
+    Edge width [0.5 pt]       (Halo: Halo width [3 pt])
     Opacity ───●──── 0.75
     [Reset labels]                                               [Close]
 
@@ -152,20 +152,26 @@ class LabelSettingsDialog(QDialog):
         line.addWidget(self.edge)
         line.addStretch(1)
         self._row(grid, 1, "Fill", line)
+        # One width row: the box's edge's, or with Halo the halo's.
         self.edge_width = C.FloatField(0.5, 0.0, 5.0, decimals=1, suffix=" pt", width=84)
         self.edge_width.setToolTip("How thick the box's edge is")
         self.edge_width.valueEdited.connect(lambda v: self._label("box_edge_width",
                                                                   round(v, 2)))
+        self.halo_width = C.FloatField(3.0, 0.1, 20.0, decimals=1, suffix=" pt", width=84)
+        self.halo_width.setToolTip("How wide the halo is round each letter")
+        self.halo_width.valueEdited.connect(lambda v: self._label("halo_width", round(v, 2)))
         line = QHBoxLayout()
         line.addWidget(self.edge_width)
+        line.addWidget(self.halo_width)
         line.addStretch(1)
         self._row(grid, 2, "Edge width", line)
+        self.width_name = grid.itemAtPosition(2, 0).widget()
         self.alpha = C.SliderField("", 0.75, 0.0, 1.0, decimals=2, inline=True,
                                    tip="How solid the box or halo is (0: see-through)")
         self.alpha.name.setVisible(False)
         self.alpha.committed.connect(lambda v: self._label("box_alpha", round(v, 2)))
         self._row(grid, 3, "Opacity", self.alpha)
-        self.behind_rows = [self.fill, self.edge, self.edge_width, self.alpha]
+        self.behind_rows = [self.fill, self.edge, self.edge_width, self.halo_width, self.alpha]
         left.addStretch(1)
 
         # -- round the edge ----------------------------------------------------------
@@ -347,6 +353,11 @@ class LabelSettingsDialog(QDialog):
             self.fill.set_color(ls["box_color"] or pal["paper"], auto=not ls["box_color"])
             self.edge.set_color(ls["box_edge"] or "none")
             self.edge_width.set_value(ls["box_edge_width"])
+            self.halo_width.set_value(ls["halo_width"])
+            halo = ls["box"] == "halo"
+            self.edge_width.setVisible(not halo)
+            self.halo_width.setVisible(halo)
+            self.width_name.setText("Halo width" if halo else "Edge width")
             self.alpha.set_value(ls["box_alpha"])
             for side, chip in self.sides.items():
                 chip.set_checked_silent(ls["sides"][side])

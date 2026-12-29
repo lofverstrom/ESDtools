@@ -185,7 +185,7 @@ def check_gridline_labels_titles_cities():
     store["z"] = 100
     zoom.apply_at_startup()
     assert zoom.in_effect() == 100 and zoom.ENV not in os.environ, "100 %: nothing set"
-    from esdtools.app import app_settings as prefs  # noqa: E402
+    from esdtools.core import settings as prefs  # noqa: E402
     assert prefs.DEFAULTS["ui_zoom"] == 100 and "ui_zoom" in prefs._ALWAYS_KEPT
 
 
@@ -659,22 +659,23 @@ def check_preset_words_weights():
     assert page.anom_weights_row.isVisible()          # (the climatologies too)
 
     # -- (3) one citation -------------------------------------------------------------------
-    from esdtools.app import cp_citation as cp  # noqa: E402
+    from esdtools.core import citation as cp  # noqa: E402
     from esdtools.maps import citation as ps  # noqa: E402
     assert len(cp.all_entries()) == 1 and cp.all_entries()[0][0] == "ESD tools"
     assert ps.citation_apa() == cp.apa() and ps.citation_bibtex() == cp.bibtex()
     cms = common.colormap_modes_source()   # (mode_*.py: what was modes.py)
     assert "return _cp().apa()" in cms and "return _cp().bibtex()" in cms
-    assert cp.apa() == ("Lofverstrom, M. (2026). ESD tools (Version 1.0.0) [Computer "
-                        "software]. Zenodo. https://doi.org/10.5281/zenodo.25507638")
-    assert "doi       = {10.5281/zenodo.25507638}" in cp.bibtex()
+    assert cp.apa() == ("Lofverstrom, M. (2026). ESD tools (Version 1.1.0) [Computer "
+                        "software]. Zenodo. https://doi.org/10.5281/zenodo.25507637")
+    assert "doi       = {10.5281/zenodo.25507637}" in cp.bibtex()
     assert "Projection Studio" not in cp.apa()
     assert "esdtools" in cp.bibtex().split(",")[0]
     assert not hasattr(cp, "LIBRARIES") and not hasattr(cp, "COMPANIONS")
     src_root = os.path.join(ROOT, "src", "esdtools")
     for folder, _dirs, files in os.walk(src_root):
         for name in files:
-            if name.endswith(".py") and name != "cp_citation.py":
+            if name.endswith(".py") and os.path.join(folder, name) != os.path.join(
+                    src_root, "core", "citation.py"):
                 text = open(os.path.join(folder, name), encoding="utf-8").read()
                 assert "[Computer software]" not in text, f"{name}: a citation of its own"
                 assert not re.search(r"@software\{", text), f"{name}: a BibTeX entry of its own"

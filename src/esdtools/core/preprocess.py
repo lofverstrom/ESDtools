@@ -22,9 +22,9 @@ the length of each step; a zonal mean) change *which* data is read rather
 than the values, so they are done while the data is read (slicing.py); their
 settings live here with the rest.
 
-Area weights: a regular latitude-longitude grid's cells have an area
-proportional to cos(latitude) x their latitude width, and that is what the
-global mean, meridional mean and region means use. On a curvilinear grid the
+Area weights: a regular latitude-longitude grid's row has the area of its
+latitude band, sin(north edge) - sin(south edge) (lat_weights), and that is
+what the global mean, meridional mean and region means use. On a curvilinear grid the
 cell areas come from the file's cell-area variable when it has one
 (cell_measures, areacella, TAREA...), otherwise they are worked out from the
 2-D latitudes and longitudes. An unstructured mesh uses the file's cell
@@ -175,8 +175,18 @@ def region_keep(lon, lat, p: Dict[str, Any], shape) -> Optional[np.ndarray]:
             and (lat.size, lon.size) == tuple(shape):
         lon, lat = np.meshgrid(lon, lat)
     lon, lat = np.broadcast_to(lon, shape), np.broadcast_to(lat, shape)
-    inside = in_region(lon, lat, p)
+    inside = region_inside(lon, lat, p)
     return inside if p.get("region_keep", "inside") == "inside" else ~inside
+
+
+def region_inside(lon, lat, p: Dict[str, Any]) -> np.ndarray:
+    """In the Mask card's region: the standard regions chosen (their
+    polygons, core/ref_regions.py), else the box."""
+    shapes = list(p.get("region_shapes") or [])
+    if shapes:
+        from esdtools.core import ref_regions as RR
+        return RR.inside(lon, lat, shapes)
+    return in_region(lon, lat, p)
 
 
 def in_region(lon, lat, p: Dict[str, Any]) -> np.ndarray:
@@ -187,12 +197,8 @@ def in_region(lon, lat, p: Dict[str, Any]) -> np.ndarray:
     lon = np.asarray(lon, float)
     with np.errstate(invalid="ignore"):
         ok_lat = (lat >= la0) & (lat <= la1)
-        span = (lo1 - lo0) % 360.0
-        if span == 0.0 and lo1 != lo0:
-            span = 360.0
-        ok_lon = ((lon - lo0) % 360.0) <= span + 1e-9 if abs(lo1 - lo0) < 360 else \
-            np.ones_like(lon, dtype=bool)
-    return ok_lat & ok_lon
+    from esdtools.core.geo import in_lon_range
+    return ok_lat & in_lon_range(lon, lo0, lo1)
 
 
 def keep_from_mask(mask: np.ndarray, p: Dict[str, Any]) -> np.ndarray:
@@ -355,10 +361,36 @@ def widths(values: np.ndarray) -> np.ndarray:
 
 
 def lat_weights(lat: np.ndarray) -> np.ndarray:
-    """Area weights of a regular grid's rows: cos(latitude) x row width (so
-    uneven rows, such as a Gaussian grid's, count right too)."""
+    """Area weights of a regular grid's rows: the share of the sphere in each
+    row's latitude band, sin(north edge) - sin(south edge), its edges half way
+    to the neighbouring rows (the end rows as wide as the step beside them,
+    and never past a pole). Exact for any rows, even or not (a Gaussian
+    grid's); a row at a pole gets its half cell's cap."""
     lat = np.asarray(lat, float)
-    return _weights(lat) * widths(lat)
+    if lat.size < 2:
+        return _weights(lat)
+    edges = np.concatenate([[lat[0] - (lat[1] - lat[0]) / 2], (lat[1:] + lat[:-1]) / 2,
+                            [lat[-1] + (lat[-1] - lat[-2]) / 2]])
+    return np.abs(np.diff(np.sin(np.deg2rad(np.clip(edges, -90.0, 90.0)))))
+
+
+def lat_area_weights(lat) -> np.ndarray:
+    """Area weights for latitudes of any shape: a regular grid's rows
+    (latitudes that change along one axis only) by their bands' areas
+    (lat_weights); other points (a curvilinear grid, scattered points) by
+    cos(latitude)."""
+    lat = np.asarray(lat, float)
+    if lat.ndim == 1:
+        return lat_weights(lat)
+    moving = [ax for ax in range(lat.ndim) if lat.shape[ax] > 1 and not np.allclose(
+        lat, np.take(lat, [0], axis=ax), equal_nan=True)]
+    if len(moving) == 1:
+        ax = moving[0]
+        rows = lat[tuple(slice(None) if k == ax else 0 for k in range(lat.ndim))]
+        shape = [1] * lat.ndim
+        shape[ax] = -1
+        return np.broadcast_to(lat_weights(rows).reshape(shape), lat.shape)
+    return _weights(lat)
 
 
 def curvilinear_areas(lon2d, lat2d) -> np.ndarray:
@@ -525,7 +557,11 @@ def mask_words(p: Dict[str, Any]) -> List[str]:
         if p.get("mask_rule") != "valid":
             rule = rule.replace("threshold", f"{float(p.get('mask_threshold', 0.5)):g}")
         out.append(f"{p['mask_var']}: {rule}")
-    if p.get("region_on"):
+    if p.get("region_on") and p.get("region_shapes"):
+        from esdtools.core import ref_regions as RR
+        out.append(f"{'inside' if p.get('region_keep') == 'inside' else 'outside'} "
+                   f"{RR.words_of(p['region_shapes'])}")
+    elif p.get("region_on"):
         out.append(f"{'inside' if p.get('region_keep') == 'inside' else 'outside'} "
                    f"{float(p['region_lat0']):g} to {float(p['region_lat1']):g}°N, "
                    f"{float(p['region_lon0']):g} to {float(p['region_lon1']):g}°E")

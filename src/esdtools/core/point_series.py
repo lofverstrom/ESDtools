@@ -74,6 +74,8 @@ class PointSeries:
     #: The timesteps each value stands for (one each; Year by year: the
     #: year's steps), to go to on the map; empty for a time mean.
     steps: List[List[int]] = field(default_factory=list)
+    #: A station's name (a table of stations), or "" (a grid point).
+    place: str = ""
 
     def step_of(self, k: int) -> Optional[int]:
         """The timestep to show on the map for value k (a year's first step)."""
@@ -165,12 +167,8 @@ def _wmean(info, var, r: np.ndarray, idx: Sequence[int], how: str) -> float:
     if not idx:
         return float("nan")
     w, _how = slicing.time_weights(info, var, idx, how)
-    w = np.asarray(w, float)
-    v = r[idx]
-    ok = np.isfinite(v)
-    if not ok.any() or w[ok].sum() <= 0:
-        return float("nan")
-    return float((w[ok] * v[ok]).sum() / w[ok].sum())
+    from esdtools.core.stats import nan_average
+    return nan_average(r[idx], w)
 
 
 def _group_stats(info, var, r: np.ndarray, keys, steps: Sequence[int], how: str
@@ -221,6 +219,18 @@ def point_series(layer: dm.LayerSpec, store: dm.DatasetStore, index: Sequence[in
     sel = _selection(layer, var, index)
     r = _read(info, layer.variable, sel)
     name = var.long_name or var.name
+    place = ""
+    if var.grid == "unstructured" and len(index) == 1:
+        # A station (or a mesh cell): its own name and place, not the click's.
+        names = dm.point_names(info, var)
+        if names is not None and 0 <= int(index[0]) < names.size:
+            place = str(names[int(index[0])])
+        try:
+            ds = info.dataset
+            lat = float(ds[var.lat_name].values[int(index[0])])
+            lon = float(ds[var.lon_name].values[int(index[0])])
+        except Exception:                      # noqa: BLE001 - the click's place then
+            pass
     if layer.plot_type == "vector" and layer.v_variable:
         r = np.hypot(r, _read(info, layer.v_variable, sel))
         name = f"{name} (speed)"
@@ -228,7 +238,9 @@ def point_series(layer: dm.LayerSpec, store: dm.DatasetStore, index: Sequence[in
     scale, offset, label, _problem = P.unit_map(var.units, p)
     r = r * scale + offset
     units = label or var.units or ""
-    return from_record(layer, info, var, r, name, units, index, lon, lat, map_value)
+    s = from_record(layer, info, var, r, name, units, index, lon, lat, map_value)
+    s.place = place
+    return s
 
 
 def from_record(layer: dm.LayerSpec, info, var: dm.VarInfo, r: np.ndarray, name: str,

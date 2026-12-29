@@ -2,7 +2,7 @@
 reductions can be tested where xarray isn't installed. Named dimensions,
 isel, where, weighted means (NaNs left out), transpose, attrs and coords;
 and for the exported scripts (export/time_code.py): the .dt accessor
-(month, year, season, days_in_month), isin, sel by a boolean mask or a
+(month, year, day, dayofyear, season, days_in_month), isin, sel by a boolean mask or a
 label, groupby(...).sum() / .mean(), notnull, rename and xr.where.
 Not a general xarray."""
 from __future__ import annotations
@@ -254,6 +254,37 @@ class _Dt:
         return self._wrap(self._year)
 
     @property
+    def day(self):
+        v = np.asarray(self.da.values)
+        if np.issubdtype(v.dtype, np.datetime64):
+            return self._wrap((v.astype("datetime64[D]") - v.astype("datetime64[M]")).astype(int) + 1)
+        return self._wrap(np.array([x.day for x in v.ravel()]).reshape(v.shape))
+
+    @property
+    def dayofyear(self):
+        v = np.asarray(self.da.values)
+        if np.issubdtype(v.dtype, np.datetime64):
+            return self._wrap((v.astype("datetime64[D]") - v.astype("datetime64[Y]")).astype(int) + 1)
+        return self._wrap(np.array([x.dayofyr for x in v.ravel()]).reshape(v.shape))
+
+    @property
+    def decimal_year(self):
+        """The year and the share of it gone, in the dates' calendar."""
+        v = np.asarray(self.da.values)
+        if np.issubdtype(v.dtype, np.datetime64):
+            y = v.astype("datetime64[Y]")
+            start = y.astype("datetime64[s]")
+            length = ((y + np.timedelta64(1, "Y")).astype("datetime64[s]") - start).astype(float)
+            out = y.astype(int) + 1970 + (v.astype("datetime64[s]") - start).astype(float) / length
+            return self._wrap(out)
+        out = []
+        for x in v.ravel():
+            start = type(x)(x.year, 1, 1)
+            length = (type(x)(x.year + 1, 1, 1) - start).total_seconds()
+            out.append(x.year + (x - start).total_seconds() / length)
+        return self._wrap(np.asarray(out).reshape(v.shape))
+
+    @property
     def season(self):
         return self._wrap(np.array([self.SEASON[int(m)] for m in self._month.ravel()]
                                    ).reshape(self._month.shape))
@@ -294,13 +325,13 @@ class _GroupBy:
         coords.update({k: c for k, c in self.da.coords.items() if set(c.dims) <= set(rest)})
         return DataArray(out, [name] + rest, coords=coords)
 
-    def sum(self):
+    def sum(self, dim=None, skipna=True):
         return self._reduce(np.nansum)
 
-    def mean(self):
+    def mean(self, dim=None, skipna=True):
         return self._reduce(np.nanmean)
 
-    def std(self, ddof=0):
+    def std(self, dim=None, ddof=0, skipna=True):
         def f(v, axis):
             n = np.isfinite(v).sum(axis=axis)
             with np.errstate(invalid="ignore", divide="ignore"):

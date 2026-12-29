@@ -87,6 +87,21 @@ ws.undo()
 assert ws.map_panel.state()["projection"] == before, (before, ws.map_panel.state()["projection"])
 ws.redo()
 assert ws.map_panel.state()["projection"] == "Mollweide"
+# Undo with names: the button says the step; ▾ lists them; undo_to goes back several.
+ws._restored()                       # (the restore ends on the next turn of the event loop)
+assert ws.undo_btn.text().endswith("Undo Projection"), ws.undo_btn.text()
+assert "Projection" in ws.undo_btn.toolTip() and "Mollweide" in ws.undo_btn.toolTip()
+ws._set_map_state(mb.with_projection(ws.map_panel.state(), "Robinson"))
+ws._record_history()
+steps = ws.step_list()
+assert [s.short for _p, s in steps][:2] == ["Projection", "Projection"], steps
+assert "Robinson" in steps[0][1].full and steps[0][1].where == "Map"
+ws.undo_to(steps[1][0] - 1)                                 # (to before Mollweide)
+assert ws.map_panel.state()["projection"] == before
+ws.redo()
+ws.redo()
+assert ws.map_panel.state()["projection"] == "Robinson"
+ws.undo()                                                   # (Mollweide again, for below)
 
 # The Map tab's windows from Projection Studio: images kept on disk, detail per layer.
 mp = ws.map_panel

@@ -28,7 +28,8 @@ def test_typing_a_path():
 
 def test_great_circle_samples():
     lon, lat, dist, corners = PSx.densify([[0, 0], [90, 0], [90, 45]], 100.0)
-    assert abs(corners[1] - PSx.EARTH_KM * np.pi / 2) < 1 and np.all(np.diff(dist) > 0)
+    # A quarter of the equator on WGS84 (6378.137 km), as cartopy's Geodesic has it.
+    assert abs(corners[1] - 6378.137 * np.pi / 2) < 0.01 and np.all(np.diff(dist) > 0)
     assert np.allclose(lat[: np.searchsorted(dist, corners[1])], 0.0, atol=1e-9)
     assert np.isclose(lon[-1], 90) and np.isclose(lat[-1], 45)
     assert PSx.MIN_SAMPLES <= lon.size <= PSx.MAX_SAMPLES + 3
@@ -99,6 +100,22 @@ def test_section_layer_along_a_path():
     layer.where["points"] = [[0, 0], [10, 0]]
     layer.axes = {"x": "path", "y": "lat"}
     assert "latitude and longitude are the path" in dm.section_problems(layer, var)[0]
+
+
+@TS.with_xr
+def test_a_cropped_level_along_a_path():
+    """Pre-process › Crop (in the file's units, Pa here) crops the levels of a
+    Section along a path and its vertical axis with them."""
+    from esdtools.render import map_render as mr
+    store = TS._Store(_field())
+    layer = dm.LayerSpec(name="T", path="f.nc", variable="ta", view="section",
+                         axes={"x": "path", "y": "plev"}, time_index=0,
+                         where={"mode": "path", "points": [[30, -40], [30, 40]]},
+                         processing={"dim_crop": {"plev": [80000.0, 100000.0]}})
+    (d,), problems = mr.prepare_layers([layer], store)
+    assert not problems, problems
+    assert d.z.shape[0] == 2, d.z.shape
+    assert len(d.yaxis.values) == 2 and np.allclose(sorted(d.yaxis.values), [85000, 100000])
 
 
 @TS.with_xr

@@ -29,7 +29,7 @@ import copy
 import math
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-from esdtools.core.geo import EARTH_KM, haversine_km  # noqa: F401  (ov.haversine_km)
+from esdtools.core.geo import EARTH_KM, distance_km, haversine_km  # noqa: F401  (ov.distance_km)
 from esdtools.core.text_breaks import breaks
 
 KINDS = ("marker", "text", "arrow", "line", "polygon", "rect", "ellipse", "circle")
@@ -169,14 +169,11 @@ def wrap(lon: float) -> float:
 
 
 def destination(lon: float, lat: float, bearing_deg: float, dist_km: float) -> Tuple[float, float]:
-    """The point `dist_km` from (lon, lat) along `bearing_deg` (clockwise from north)."""
-    d = dist_km / EARTH_KM
-    b = math.radians(bearing_deg)
-    p1, l1 = math.radians(lat), math.radians(lon)
-    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
-    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1),
-                         math.cos(d) - math.sin(p1) * math.sin(p2))
-    return unwrap(math.degrees(l2), lon), math.degrees(p2)
+    """The point `dist_km` from (lon, lat) along `bearing_deg` (clockwise from
+    north), on WGS84 as the circles are drawn (core/geo.destination)."""
+    from esdtools.core import geo
+    lon2, lat2 = geo.destination(lon, lat, bearing_deg, dist_km)
+    return unwrap(lon2, lon), lat2
 
 
 # ---------------------------------------------------------------------------
@@ -907,7 +904,7 @@ def drag(item: Dict[str, Any], hid: tuple, start: Tuple[float, float],
                        round(_clamp(abs(now[1] - pts[0][1]), 0.01, 90.0), 4)]
     elif role == "r":
         lon, lat = pts[0]
-        r = haversine_km(lon, lat, now[0], now[1])
+        r = distance_km(lon, lat, now[0], now[1])
         out["size"] = [round(_clamp(r, *RADIUS_KM), 1)]
     return snap_grid_label(out)
 

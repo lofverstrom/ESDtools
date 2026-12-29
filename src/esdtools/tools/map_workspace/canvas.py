@@ -38,7 +38,7 @@ from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QLabel
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.render import map_render
 from esdtools.render import overlays as ov
 from esdtools.ui import studio as studio_ui
@@ -677,7 +677,7 @@ def classes() -> Dict[str, type]:
                     return
                 self._place({"kind": "arrow", "points": [list(a), head], "size": []})
             else:
-                r = ov.haversine_km(a[0], a[1], ll[0], ll[1])
+                r = ov.distance_km(a[0], a[1], ll[0], ll[1])
                 if r < ov.RADIUS_KM[0]:
                     return
                 self._place({"kind": "circle", "points": [list(a)],
@@ -1003,7 +1003,7 @@ def classes() -> Dict[str, type]:
                     draft = {"kind": "arrow", "points": [list(a), [ov.unwrap(b[0], a[0]), b[1]]],
                              "great_circle": self.great_circle_default}
                 else:
-                    r = max(ov.RADIUS_KM[0], ov.haversine_km(a[0], a[1], b[0], b[1]))
+                    r = max(ov.RADIUS_KM[0], ov.distance_km(a[0], a[1], b[0], b[1]))
                     draft = {"kind": "circle", "points": [list(a)], "size": [r]}
                 pen = QPen(accent)
                 pen.setWidthF(2.0)
@@ -1190,6 +1190,7 @@ def classes() -> Dict[str, type]:
 
         #: The toolbar's Statistics & histogram button.
         statsRequested = Signal()
+        swipeRequested = Signal()
 
         def __init__(self, parent=None):
             self._stack_pos = None     # None = default top-right; else a dragged (x, y)
@@ -1222,6 +1223,19 @@ def classes() -> Dict[str, type]:
             self.stats_btn.clicked.connect(lambda _c=False: self.statsRequested.emit())
             self.stack.layout().insertWidget(1, self.stats_btn)
             self.tools.insert(0, self.stats_btn)
+            # Swipe compare (the Plot page's window: plot/swipe_window.py).
+            self.swipe_btn = QPushButton("")
+            self.swipe_btn.setIcon(QIcon(icons.pixmap("swipe", T.TEXT, 20)))
+            self.swipe_btn.setIconSize(QSize(20, 20))
+            self.swipe_btn.setFixedSize(38, 38)
+            self.swipe_btn.setStyleSheet(T.MAP_BUTTON)
+            self.swipe_btn.setCursor(Qt.PointingHandCursor)
+            self.swipe_btn.setFocusPolicy(Qt.NoFocus)
+            self.swipe_btn.setToolTip("Swipe compare: two versions of the plot (other times, "
+                                      "one layer against another) with a line to drag across")
+            self.swipe_btn.clicked.connect(lambda _c=False: self.swipeRequested.emit())
+            self.stack.layout().insertWidget(1, self.swipe_btn)
+            self.tools.insert(0, self.swipe_btn)
             # Time series at a point: on, a click on the map shows that point's
             # record, climatology and anomaly (the Plot page's window).
             self.point_btn = QPushButton("")
@@ -1237,6 +1251,29 @@ def classes() -> Dict[str, type]:
             # (Left of the statistics, which stay next to zoom in.)
             self.stack.layout().insertWidget(1, self.point_btn)
             self.tools.insert(0, self.point_btn)
+            # Keep a snapshot (the Plot page's: plot_snapshots.py), after Save figure.
+            self.snap_btn = QPushButton("")
+            self.snap_btn.setIcon(QIcon(icons.pixmap("camera", T.TEXT, 20)))
+            self.snap_btn.setIconSize(QSize(20, 20))
+            self.snap_btn.setFixedSize(38, 38)
+            self.snap_btn.setStyleSheet(T.MAP_BUTTON)
+            self.snap_btn.setCursor(Qt.PointingHandCursor)
+            self.snap_btn.setFocusPolicy(Qt.NoFocus)
+            self.snap_btn.setToolTip("Keep a snapshot of the plot")
+            self.tools.append(self.snap_btn)
+            # The row, left to right: what the plot is (keep a snapshot, swipe
+            # compare), what its data says (time series, histogram), moving
+            # round the map (zoom in and out, box zoom, recenter, reset), and
+            # Save figure last, before the arrow that folds the row away.
+            row = self.stack.layout()
+            order = [self.snap_btn, self.swipe_btn, self.point_btn, self.stats_btn,
+                     self.zoom_in_btn, self.zoom_out_btn, self.box_btn, self.center_btn,
+                     self.home_btn, self.save_btn]
+            for b in order:
+                row.removeWidget(b)
+            for i, b in enumerate(order, start=1):            # (after the drag handle)
+                row.insertWidget(i, b)
+            self.tools = list(order)
             self.stack.adjustSize()
             self._place()
             # Replace the map-only canvas the base class made with ours.

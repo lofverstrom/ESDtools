@@ -17,7 +17,7 @@ from esdtools.core import data_model as dm  # noqa: E402
 
 
 def _ds(vals=None, units="K", times=None, lat=None, lon=None, coord_units=True,
-        name="tas", long_name=""):
+        name="tas", long_name="", more=None, time_attrs=None):
     if times is None:
         times = np.array([f"{2000 + y}-{m:02d}-15" for y in range(3) for m in range(1, 13)],
                          dtype="datetime64[ns]")
@@ -29,8 +29,9 @@ def _ds(vals=None, units="K", times=None, lat=None, lon=None, coord_units=True,
     attrs = {"units": units}
     if long_name:
         attrs["long_name"] = long_name
+    attrs.update(more or {})
     return TS.DS({
-        "time": TS.DA(times, ("time",), {"axis": "T"}),
+        "time": TS.DA(times, ("time",), dict({"axis": "T"}, **(time_attrs or {}))),
         "lat": TS.DA(lat, ("lat",), {"units": "degrees_north"} if coord_units else {}),
         "lon": TS.DA(lon, ("lon",), {"units": "degrees_east"} if coord_units else {}),
         name: TS.DA(vals, ("time", "lat", "lon"), attrs),
@@ -182,3 +183,59 @@ def test_radians_and_their_fix():
     # Degrees said so: nothing found.
     _s, _i, found = _found(_ds())
     assert "radians" not in _keys(found)
+
+
+# -- the Dataset doctor: the file's description, packed values, calendars -------------
+@TS.with_xr
+def test_no_units_and_coordinates_without_units():
+    _s, _i, found = _found(_ds(units="", coord_units=False))
+    keys = _keys(found)
+    assert "no_units" in keys and "coord_units" in keys
+    assert all(f.severity == "note" for f in found if f.key in ("no_units", "coord_units"))
+
+
+@TS.with_xr
+def test_a_fraction_needs_no_units():
+    _s, _i, found = _found(_ds(units="", name="sftlf", long_name="land area fraction",
+                               vals=np.full((36, 3, 4), 0.5)), name="sftlf")
+    assert "no_units" not in _keys(found)
+
+
+@TS.with_xr
+def test_longitudes_out_of_order_and_latitudes_north_to_south():
+    _s, _i, found = _found(_ds(lon=np.array([0.0, 120.0, 60.0, 270.0])))
+    assert "lon_order" in _keys(found)
+    _s, _i, found = _found(_ds(lon=np.array([180.0, 270.0, 0.0, 90.0])))
+    assert "lon_order" not in _keys(found), "one jump at the date line is fine"
+    _s, _i, found = _found(_ds(lat=np.array([45.0, 0.0, -45.0])))
+    assert "lat_north_south" in _keys(found)
+
+
+@TS.with_xr
+def test_packed_values_not_unpacked_and_the_fix():
+    ds = _ds(vals=np.full((36, 3, 4), 1200.0), more={"scale_factor": 0.01,
+                                                      "add_offset": 273.15})
+    _s, _i, found = _found(ds)
+    f = next(f for f in found if f.key == "packed")
+    assert f.fix == {"scale": 0.01, "offset": 273.15} and f.where == "units"
+    proc = C.apply_fix({}, f)
+    assert proc["scale"] == 0.01 and C.fixed(proc, f)
+
+
+@TS.with_xr
+def test_calendars_and_stamps_on_the_first():
+    first = np.array([f"{2000 + y}-{m:02d}-01" for y in range(3) for m in range(1, 13)],
+                     dtype="datetime64[ns]")
+    _s, _i, found = _found(_ds(times=first))
+    assert "time_bounds" in _keys(found)
+    assert [f for f in found if f.key == "time_bounds"][0].severity == "note"
+    _s, _i, found = _found(_ds(time_attrs={"calendar": "noleap"}))
+    assert "calendar" not in _keys(found), "noleap, the usual models': nothing to say"
+
+
+def test_fix_all_takes_one_fix_per_setting():
+    a = C.Finding("fill", "x", fix={"mask_equal": [-999.0]}, fix_label="Hide −999")
+    b = C.Finding("range", "y", fix={"mask_below": 0.0}, fix_label="Hide below 0")
+    c = C.Finding("range", "z", fix={"mask_below": 150.0}, fix_label="Hide below 150")
+    d = C.Finding("time_gap", "w", severity="note")
+    assert C.fixes([a, b, c, d]) == [a, b]

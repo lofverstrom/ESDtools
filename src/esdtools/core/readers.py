@@ -553,6 +553,102 @@ def _numeric(values) -> bool:
         return False
 
 
+#: Positions filling less of their grid than this are stations, not a grid.
+STATIONS_FILL = 0.05
+#: ... or less than this, when their latitudes or longitudes aren't evenly spaced.
+STATIONS_FILL_UNEVEN = 0.5
+#: Columns that name the stations (the first text column otherwise).
+STATION_NAMES = ("station", "name", "site", "station_name", "id", "station_id", "city")
+
+
+def _evenly_spaced(values) -> bool:
+    """Values on one step (gaps allowed: each difference a whole number of it)."""
+    v = np.unique(np.asarray(values, dtype=float))
+    v = v[np.isfinite(v)]
+    if v.size < 3:
+        return True
+    step = np.diff(v)
+    small = step.min()
+    if small <= 0:
+        return False
+    ratio = step / small
+    return bool(np.all(np.abs(ratio - np.round(ratio)) < 1e-3))
+
+
+def is_scattered(df, lat_col: str, lon_col: str) -> bool:
+    """Points at scattered positions (stations), not the cells of a grid: a
+    column names them, or they fill little of the grid their latitudes and
+    longitudes would make."""
+    pos = df[[lat_col, lon_col]].dropna()
+    if pos.empty:
+        return False
+    # A column naming them (station, name, site ...): stations, however placed.
+    if any(str(c).strip().lower() in STATION_NAMES and not _numeric(df[c]) for c in df.columns):
+        return True
+    n = len(pos.drop_duplicates())
+    nlat, nlon = pos[lat_col].nunique(), pos[lon_col].nunique()
+    fill = n / float(max(1, nlat * nlon))
+    if fill < STATIONS_FILL:
+        return True
+    even = _evenly_spaced(pos[lat_col]) and _evenly_spaced(pos[lon_col])
+    return (not even) and fill < STATIONS_FILL_UNEVEN
+
+
+def _stations(df, roles):
+    """A table of stations: dimension "station", with lat, lon (and their
+    names) along it; time (and level) as dimensions when there are columns for
+    them; one variable per number column. CF's featureType says what it is."""
+    import pandas as pd
+    import xarray as xr
+    lat_c, lon_c = roles["lat"], roles["lon"]
+    df = df.dropna(subset=[lat_c, lon_c]).copy()
+    df[lat_c] = df[lat_c].astype(float)
+    df[lon_c] = df[lon_c].astype(float)
+    axes = [roles[a] for a in ("time", "lev") if a in roles]
+    if "time" in roles:
+        df[roles["time"]] = pd.to_datetime(df[roles["time"]], errors="coerce")
+        df = df.dropna(subset=[roles["time"]])
+    texts = [c for c in df.columns if c not in (lat_c, lon_c, *axes) and not _numeric(df[c])]
+    names_col = next((c for c in texts if c.lower() in STATION_NAMES), texts[0] if texts else None)
+    values = [c for c in df.columns if c not in (lat_c, lon_c, *axes, *texts)
+              and _numeric(df[c])]
+    if not values:
+        raise ReaderError("The table has latitude and longitude but no number columns")
+    # Each position a station, in the order they first come.
+    df["_station"] = df.groupby([lat_c, lon_c], sort=False).ngroup()
+    first = df.drop_duplicates("_station").sort_values("_station")
+    n = len(first)
+    coords = {"station": ("station", np.arange(n)),
+              "lat": ("station", first[lat_c].to_numpy(float),
+                      {"units": "degrees_north", "standard_name": "latitude"}),
+              "lon": ("station", first[lon_c].to_numpy(float),
+                      {"units": "degrees_east", "standard_name": "longitude"})}
+    if names_col is not None:
+        coords["station_name"] = ("station", first[names_col].astype(str).to_numpy())
+    data = {}
+    note = ""
+    if axes:
+        # Along one axis: time (else level); a level beside a time is averaged.
+        along = roles["time"] if "time" in roles else roles["lev"]
+        key = "time" if along == roles.get("time") else "lev"
+        if len(axes) > 1:
+            note = " Each station's levels are averaged (time and level both: time kept)."
+        for c in values:
+            table = df.pivot_table(index=along, columns="_station", values=c, aggfunc="mean")
+            table = table.reindex(columns=range(n)).sort_index()
+            data[c] = ((key, "station"), table.to_numpy(float))
+            coords[key] = (key, np.asarray(table.index))
+    else:
+        means = df.groupby("_station")[values].mean().reindex(range(n))
+        for c in values:
+            data[c] = (("station",), means[c].to_numpy(float))
+    ds = xr.Dataset(data, coords=coords)
+    ds.attrs["featureType"] = "timeSeries" if "time" in ds.dims else "point"
+    ds.attrs["reader_note"] = (f"{n} stations (points that don't make a grid): drawn as dots "
+                               "(Colormap › Grid cells › Dots)." + note)
+    return ds
+
+
 def read_table(path: str, excel: bool = False):
     """A table (see the module for the three layouts it can be)."""
     import pandas as pd
@@ -563,7 +659,11 @@ def read_table(path: str, excel: bool = False):
         axis = _axis_name(c)
         if axis and axis not in roles:
             roles[axis] = c
-    # 1. points: lat, lon (time, level) and one column per variable.
+    # 1. points: lat, lon (time, level) and one column per variable. Stations
+    # (positions that don't make a grid) stay points: a "station" dimension
+    # with its latitude and longitude, drawn as dots.
+    if "lat" in roles and "lon" in roles and is_scattered(df, roles["lat"], roles["lon"]):
+        return _stations(df, roles)
     if "lat" in roles and "lon" in roles:
         index = [roles[a] for a in ("time", "lev", "lat", "lon") if a in roles]
         if "time" in roles:

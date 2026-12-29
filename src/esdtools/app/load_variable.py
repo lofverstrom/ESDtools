@@ -129,6 +129,7 @@ class VariablePart:
         self._refresh_time(var)
         self._refresh_level(var)
         self._refresh_dims(var)
+        dm.auto_dots(self.layer, var)          # (stations: dots, the first time)
         self._refresh_plot_types(var)
         self._refresh_vector(var)
         self._auto_hatch_only(var)

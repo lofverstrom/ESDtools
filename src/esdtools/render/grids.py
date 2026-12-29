@@ -518,7 +518,8 @@ def _cut(d: LayerData, box, max_cols: int, max_rows: int, stride: int):
     if getattr(d, "node_triangles", None) is not None:
         return False                           # (its own triangles: every point kept)
     lon, lat = np.asarray(d.lon), np.asarray(d.lat)
-    arrays = {k: getattr(d, k) for k in ("z", "u", "v", "pvalue")
+    arrays = {k: getattr(d, k) for k in ("z", "u", "v", "pvalue", "dot_size_values",
+                                         "dot_filter_values", "dot_names")
               if getattr(d, k, None) is not None}
     corners = getattr(d, "corners", None)
     if corners is not None and np.shape(corners[0])[0] == np.size(lon):

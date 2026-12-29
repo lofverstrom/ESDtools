@@ -26,6 +26,16 @@ What is checked:
   without cftime installed).
 * latitude and longitude in radians without saying so (no units, values
   within ±π). Fix: Coordinates › in radians.
+* the file's description (CF conventions, the "Dataset doctor"): a variable
+  without units; latitude or longitude without units (read as degrees);
+  longitudes that jump about (not in order); latitudes from north to south
+  (notes); values still packed (a scale_factor or add_offset left in the
+  attributes, so not unpacked when read). Fix: Units › Scale and offset;
+* calendars with every year a leap year, or the Julian one (all_leap,
+  julian: notes; noleap, the usual climate models', says nothing), and monthly steps all stamped on the 1st with
+  no time bounds (a note: each taken as the month that starts there).
+
+fixes(findings) is those with a one-click fix (Load Data's Fix all).
 
 The data are sampled, not read whole: SAMPLE_STEPS steps evenly through the
 record, the first and last among them (at the layer's level), each thinned
@@ -177,7 +187,8 @@ def check(info: dm.DatasetInfo, var: dm.VarInfo, layer: Optional[dm.LayerSpec] =
     if key in _CACHE:
         return _CACHE[key]
     out: List[Finding] = []
-    for part in (_check_values, _check_time, _check_calendar, _check_coords):
+    for part in (_check_values, _check_time, _check_calendar, _check_coords,
+                 _check_description, _check_packed, _check_bounds):
         try:
             out += part(info, var, layer)
         except Exception:                      # noqa: BLE001 - a check never stops a file
@@ -185,6 +196,21 @@ def check(info: dm.DatasetInfo, var: dm.VarInfo, layer: Optional[dm.LayerSpec] =
     if len(_CACHE) >= _CACHE_KEEP:
         _CACHE.clear()
     _CACHE[key] = out
+    return out
+
+
+def fixes(findings: List[Finding]) -> List[Finding]:
+    """The findings with a one-click fix (Fix all), one per kind of setting
+    (two fixes setting one thing: the first)."""
+    out, seen = [], set()
+    for f in findings or ():
+        if not f.fix:
+            continue
+        keys = tuple(sorted(k for k in f.fix if k != "mask_equal"))
+        if keys and keys in seen:
+            continue
+        seen.add(keys)
+        out.append(f)
     return out
 
 
@@ -456,6 +482,15 @@ def _check_calendar(info, var, layer) -> List[Finding]:
         return [Finding(
             "calendar", "A 360-day calendar: every month has 30 days, so there is no 31st "
                         "and February has 30 days.", severity="note")]
+    if cal in ("all_leap", "366_day"):
+        return [Finding(
+            "calendar", "A calendar where every year is a leap year (366 days).",
+            severity="note")]
+    if cal == "julian":
+        return [Finding(
+            "calendar", "The Julian calendar: a leap year every 4 years, centuries too, so "
+                        "its dates drift from the usual (Gregorian) ones by a few days.",
+            severity="note")]
     return []
 
 
@@ -482,3 +517,113 @@ def _check_coords(info, var, layer) -> List[Finding]:
                        "degrees, most likely (the map would be squeezed near 0°, 0°).",
             fix={"coords_radians": True}, fix_label="Read as radians", where="coords")]
     return []
+
+
+# -- the file's description (CF conventions) ------------------------------------------
+def _attrs(obj) -> Dict[str, Any]:
+    return dict(getattr(obj, "attrs", {}) or {})
+
+
+def _check_description(info, var, layer) -> List[Finding]:
+    """What CF asks a file to say and this one doesn't: notes, each with
+    what ESD tools does instead."""
+    out: List[Finding] = []
+    ds = info.dataset
+    table = str(getattr(info, "path", "") or "").lower().endswith(TABLE_FILES)
+    if not str(var.units or "").strip() and not _is_dimensionless(var) and not table:
+        out.append(Finding(
+            "no_units", f"{var.name} has no units: colorbars and conversions won't know "
+                        "them.", severity="note",
+            hint="Pre-process › Units › The data is in … sets them; Scale and offset can "
+                 "name them (Units label)."))
+    if var.lat_name in ds.variables and var.lon_name in ds.variables:
+        lat, lon = ds.variables[var.lat_name], ds.variables[var.lon_name]
+        missing = [n for n, c in ((var.lat_name, lat), (var.lon_name, lon))
+                   if not str(_attrs(c).get("units", "")).strip()]
+        la = np.asarray(lat.values, float)
+        lo = np.asarray(lon.values, float)
+        in_degrees = (np.isfinite(la).any() and np.nanmax(np.abs(la)) > math.pi / 2 + 1e-3)
+        if missing and in_degrees:
+            out.append(Finding(
+                "coord_units", f"{' and '.join(missing)} {'have' if len(missing) > 1 else 'has'} "
+                               "no units: taken as degrees (degrees_north, degrees_east).",
+                severity="note"))
+        if getattr(var, "grid", "regular") == "regular" and lo.ndim == 1 and lo.size > 3 \
+                and np.isfinite(lo).all():
+            # Steps taken the short way round (a jump at the date line, 180 to
+            # -180 or 360 to 0, is a step on): in order if they all go one way.
+            d = (np.diff(lo) + 180.0) % 360.0 - 180.0
+            d = d[np.abs(d) > 1e-9]
+            if d.size and np.any(d > 0) and np.any(d < 0):
+                out.append(Finding(
+                    "lon_order", f"{var.lon_name} isn't in order (it goes back and forth): "
+                                 "the map can show stripes or gaps where it jumps.",
+                    severity="note",
+                    hint="Sort the file by longitude (e.g. xarray's sortby('lon')) before "
+                         "using it."))
+        if getattr(var, "grid", "regular") == "regular" and la.ndim == 1 and la.size > 2 \
+                and np.isfinite(la).all() and np.all(np.diff(la) < 0):
+            out.append(Finding(
+                "lat_north_south", f"{var.lat_name} runs from north to south: drawn the "
+                                   "right way up here; some other tools expect south to "
+                                   "north.", severity="note"))
+    return out
+
+
+#: Tables (CSV, Excel ...): no place for units, so none is no news.
+TABLE_FILES = (".csv", ".tsv", ".txt", ".dat", ".xlsx", ".xls")
+
+
+def _is_dimensionless(var: dm.VarInfo) -> bool:
+    text = f"{var.name} {var.long_name} {var.standard_name}".lower()
+    return any(w in text for w in ("fraction", "mask", "flag", "index", "count", "ratio",
+                                   "number of", "area_fraction", "sftlf", "sftof"))
+
+
+def _check_packed(info, var, layer) -> List[Finding]:
+    """Packed values not unpacked: the scale_factor or add_offset still in
+    the variable's attributes (when read, they are taken out and applied)."""
+    a = _attrs(info.dataset[var.name])
+    if "scale_factor" not in a and "add_offset" not in a:
+        return []
+    try:
+        scale = float(np.asarray(a.get("scale_factor", 1.0)).ravel()[0])
+        offset = float(np.asarray(a.get("add_offset", 0.0)).ravel()[0])
+    except (TypeError, ValueError, IndexError):
+        return []
+    if (scale, offset) == (1.0, 0.0):
+        return []
+    return [Finding(
+        "packed", f"The values are packed (scale_factor {_num(scale)}, add_offset "
+                  f"{_num(offset)}) and weren't unpacked: they are the stored numbers, not "
+                  "the data's.",
+        fix={"scale": scale, "offset": offset}, fix_label="Unpack them", where="units")]
+
+
+def _check_bounds(info, var, layer) -> List[Finding]:
+    """Monthly steps all stamped on the 1st, with no time bounds: which month
+    each stands for is a guess (a note; stamps from 1 February to 1 January
+    are _check_time's, with a fix). Mid-month stamps say it themselves."""
+    tdim = var.time_dim
+    if not tdim or var.size_of(tdim) < 3 or getattr(info, "time_bounds", {}).get(tdim):
+        return []
+    if tdim not in info.dataset.variables:
+        return []
+    stamps = _stamps(info.dataset.variables[tdim].values)
+    nums = [v for v in info.time_values(tdim)]
+    if stamps is None or any(v is None for v in nums):
+        return []
+    d = np.diff(np.asarray(nums, float))
+    d = d[d > 0]
+    if not d.size or not 27 * 86400 <= float(np.median(d)) <= 32 * 86400:
+        return []
+    if {s.day for s in stamps} != {1}:
+        return []
+    if stamps[0].month == 2 and stamps[-1].month == 1:
+        return []                               # (the month-end stamps: _check_time)
+    return [Finding(
+        "time_bounds", "Every month is stamped on the 1st and there are no time bounds: "
+                       "each step is taken as the month that starts there.",
+        severity="note",
+        hint="If each is the month before (a mean written at its end), Pre-process › "
+             "Calendar › −15 days moves them.")]

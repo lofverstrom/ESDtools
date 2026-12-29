@@ -15,8 +15,8 @@ from esdtools.tools.analysis.compute import meanstate as M  # noqa: E402
 def cal_of(n_years=3, start=2000):
     years = np.repeat(np.arange(start, start + n_years), 12)
     months = np.tile(np.arange(1, 13), n_years)
-    return F.Calendar(years, months, np.full(years.size, 15),
-                      [f"{y}-{m:02d}-15" for y, m in zip(years, months, strict=True)])
+    return F.calendar_of(np.array([f"{y}-{m:02d}-15" for y, m in
+                                   zip(years, months, strict=True)], dtype="datetime64[ns]"))
 
 
 def years3():
@@ -68,8 +68,8 @@ def test_climatology_months_seasons_years():
     clim, labels, dim, counts, _n = M.climatology(vals, cal, o)
     assert dim == "" and labels == ["Annual"] and np.allclose(clim, 10.0)
     with pytest.raises(ValueError):
-        M.climatology(vals[:6], F.Calendar(cal.years[:6], cal.months[:6], cal.days[:6],
-                                           cal.labels[:6]),
+        half = np.array([f"2000-{m:02d}-15" for m in range(1, 7)], dtype="datetime64[ns]")
+        M.climatology(vals[:6], F.calendar_of(half),
                       M.ClimatologyOptions(period="annual"))
 
 

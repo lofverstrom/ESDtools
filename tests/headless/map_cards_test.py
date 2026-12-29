@@ -271,9 +271,11 @@ def check_one_blue_hidden_layers_and_fonts():
     assert derived["NAV_ACTIVE"] == derived["LAYER_ACTIVE"] == "#2563EB"
     assert "eye_off" in icons.ICON_NAMES
     from esdtools.tools.map_workspace import workspace as WS
-    # (Not struck through: the eye-off icon and the dimmer words say it.)
-    assert "line-through" not in WS._deck_button_qss(False, True)
+    # A hidden tab: grey, its words dimmer and struck through (a shown one isn't).
+    assert "line-through" in WS._deck_button_qss(False, True)
+    assert "line-through" not in WS._deck_button_qss(False, False)
     assert WS.CT.SIDEBAR_MUTED in WS._deck_button_qss(False, True)
+    assert WS._hidden_key(False)[0] in WS._deck_button_qss(False, True)
     tabs = WS.DeckTabs()
     from PySide6.QtWidgets import QWidget
     page = QWidget()

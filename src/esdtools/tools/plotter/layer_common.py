@@ -16,6 +16,10 @@ SYM_MODES = (("Larger side", "absmax"), ("Positive (max)", "max"),
 
 SYM_COMBO_W = 150
 
+#: Ends (Automatic and Symmetric): the data's minimum and maximum, or the
+#: percentiles, so a few extreme values don't stretch the colorbar.
+TAIL_CHOICES = (("Min–max", 0.0), ("2–98 %", 2.0), ("5–95 %", 5.0))
+
 #: Outside: arrows (end flags) at both ends of the colorbar, over the last
 #: level, under the first, or none (values past the levels left out).
 EXTENDS = (("Both", "both"), ("Over", "max"), ("Under", "min"), ("None", "neither"))

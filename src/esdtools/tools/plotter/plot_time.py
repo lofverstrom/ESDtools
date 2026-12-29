@@ -12,7 +12,7 @@ from typing import List
 
 from PySide6.QtCore import Qt, QTimer
 
-from esdtools.app import app_settings as prefs
+from esdtools.core import settings as prefs
 from esdtools.core import timeline
 
 

@@ -10,7 +10,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "src"))
 os.chdir(ROOT)
 
-from esdtools.app import app_settings as prefs  # noqa: E402
+from esdtools.core import settings as prefs  # noqa: E402
 from esdtools.tools.analysis import app as A  # noqa: E402
 from esdtools.tools.analysis import catalog as cat  # noqa: E402
 from esdtools.tools.analysis.topics import TopicPage  # noqa: E402

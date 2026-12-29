@@ -114,6 +114,9 @@ def _reduce_lines(spec: dm.LayerSpec, var: dm.VarInfo, info, notes: List[str]) -
         else:
             notes.append("the point picked on the map (not a regular grid): its nearest cell "
                          "isn't written here")
+    elif mode == "region" and var.grid == "regular" and var.y_dim in horiz \
+            and var.x_dim in horiz and not any(d in keep for d in horiz):
+        L += _region_lines(var, where)
     elif mode in ("region", "path"):
         notes.append("the region or path chosen on the map isn't written here")
     steps = [k for k in ("anomaly", "region_on", "mask_below", "mask_above", "detrend",
@@ -121,6 +124,54 @@ def _reduce_lines(spec: dm.LayerSpec, var: dm.VarInfo, info, notes: List[str]) -
     if steps:
         notes.append("Pre-process steps (" + ", ".join(steps) + ") aren't written here")
     return L
+
+
+def _region_lines(var: dm.VarInfo, where: Dict[str, Any]) -> List[str]:
+    """The area-weighted mean over a box on a regular grid, as Plot Studio
+    takes it (core/slicing._over_region): latitudes between the two,
+    longitudes going east from lon0 to lon1 (across the date line too), each
+    cell weighed by its area (its latitude band's, times its longitude width)."""
+    la0, la1 = sorted((float(where.get("lat0", -90.0)), float(where.get("lat1", 90.0))))
+    lo0, lo1 = float(where.get("lon0", -180.0)), float(where.get("lon1", 180.0))
+    span = (lo1 - lo0) % 360.0
+    if span == 0.0 and lo1 != lo0:
+        span = 360.0
+    y, x = var.y_dim, var.x_dim
+    shift = f"lo + {_num(-lo0)}" if lo0 < 0 else f"lo - {_num(lo0)}" if lo0 else "lo"
+    lon_test = (f"(({shift}) % 360.0) <= {_num(span)} + 1e-9"
+                if abs(lo1 - lo0) < 360 else "np.ones(lo.size, bool)")
+    return [
+        f"    # The area-weighted mean over the region: latitudes {_num(la0)} to "
+        f"{_num(la1)}, longitudes",
+        f"    # going east from {_num(lo0)} to {_num(lo1)}; each cell weighed by "
+        "its area on the sphere.",
+        f"    la, lo = ds[{y!r}].values.astype(float), ds[{x!r}].values.astype(float)",
+        "    def cell_widths(v):",
+        "        edges = np.concatenate([[v[0] - (v[1] - v[0]) / 2], (v[1:] + v[:-1]) / 2,",
+        "                                [v[-1] + (v[-1] - v[-2]) / 2]])",
+        "        return np.abs(np.diff(edges)), edges",
+        f"    rows = np.flatnonzero((la >= {_num(la0)}) & (la <= {_num(la1)}))",
+        f"    cols = np.flatnonzero({lon_test})",
+        "    # Each row's band of the sphere: sin(north edge) - sin(south edge).",
+        "    _w, edges = cell_widths(la)",
+        "    wy = np.abs(np.diff(np.sin(np.deg2rad(np.clip(edges, -90.0, 90.0)))))",
+        "    wx = cell_widths(lo)[0]",
+        "    weights = np.outer(wy[rows], wx[cols])",
+        *(_shape_lines(where.get("shapes") or [])),
+        f"    weights = xr.DataArray(weights, dims=({y!r}, {x!r}))",
+        f"    da = da.isel({{{y!r}: rows, {x!r}: cols}}).weighted(weights).mean(({y!r}, {x!r}))",
+    ]
+
+
+def _shape_lines(shapes) -> List[str]:
+    """A standard region (core/ref_regions.py): only the cells in its polygon count."""
+    if not shapes:
+        return []
+    from esdtools.core import ref_regions as RR
+    return (["    # Only the cells inside the region's own outline count:",
+             "    LON, LAT = np.meshgrid(lo[cols], la[rows])"]
+            + RR.code_lines(shapes)
+            + ["    weights = np.where(inside, weights, 0.0)"])
 
 
 def _layer_reader(k: int, spec: dm.LayerSpec, store: dm.DatasetStore,
@@ -160,12 +211,67 @@ def _layer_reader(k: int, spec: dm.LayerSpec, store: dm.DatasetStore,
 AXIS_HELPER = [
     "def axis_values(da, dim):",
     '    """The values along `dim` as numbers matplotlib can draw (model',
-    '    calendars\' dates as decimal years)."""',
+    '    calendars\' dates as decimal years, in their own calendar)."""',
     "    v = da[dim].values if dim in da.coords else np.arange(da.sizes[dim])",
     "    if v.dtype == object and len(v) and hasattr(v[0], 'year'):",
-    "        return np.array([t.year + (t.month - 1) / 12 + (t.day - 1) / 365 for t in v])",
+    "        return da[dim].dt.decimal_year.values",
     "    return v",
 ]
+
+
+#: Decimal years to and from a time axis (for trends, periods and dates).
+YEARS_HELPER = [
+    "def as_years(x):",
+    '    """A time axis as decimal years (1995.46); other numbers as they are."""',
+    "    x = np.asarray(x)",
+    "    if np.issubdtype(x.dtype, np.datetime64):",
+    "        return xr.DataArray(x, dims='time').dt.decimal_year.values",
+    "    return x.astype(float)",
+    "",
+    "",
+    "def from_years(v, like):",
+    '    """A decimal year as the axis `like` has it (a date if it has dates)."""',
+    "    if np.issubdtype(np.asarray(like).dtype, np.datetime64):",
+    "        year = int(np.floor(v))",
+    "        start = np.datetime64(f'{year:04d}-01-01')",
+    "        days = (np.datetime64(f'{year + 1:04d}-01-01') - start).astype(float)",
+    "        return start + np.timedelta64(int(round((v - year) * days * 86400)), 's')",
+    "    return v",
+]
+
+
+def _trend_lines(d, target: str) -> List[str]:
+    """main()'s lines for a line's trend (its Trend card): fitted on decimal
+    years, drawn dashed, its slope in the legend."""
+    from esdtools.core import line_extras as LE
+    from esdtools.core.unit_text import shown as shown_units
+    from esdtools.render.section_render import _value_axis, trend_of
+    t = trend_of(d)
+    if t is None:
+        return []
+    s = dict(d.settings or {})
+    xa = _value_axis(d)[0]
+    time = LE.axis_time(xa)
+    span = t.stop - t.start
+    scale, per = ((100.0, "per century") if span >= 300 else (10.0, "per decade")
+                  if span >= 15 else (1.0, "per year")) if time else (1.0, "per unit")
+    units = shown_units(getattr(d, "units", "") or "")
+    lo, hi = LE.when(s.get("trend_from", ""), time), LE.when(s.get("trend_to", ""), time, True)
+    keep = "np.isfinite(t) & np.isfinite(z)"
+    if lo is not None:
+        keep += f" & (t >= {_num(lo)})"
+    if hi is not None:
+        keep += f" & (t <= {_num(hi)})"
+    color = s.get("color") or "#1B2638"
+    unit = f" {units}" if units else ""
+    return ["    # its trend: the least-squares straight line (numpy.polyfit)",
+            "    t = as_years(x)",
+            f"    keep = {keep}",
+            "    slope, intercept = np.polyfit(t[keep], z[keep], 1)",
+            "    ends = np.array([t[keep].min(), t[keep].max()])",
+            f"    {target}.plot([from_years(v, x) for v in ends], intercept + slope * ends, "
+            f"color={color!r}, linestyle='--',",
+            f"            label=f'trend: {{slope * {_num(scale)}:+.2f}}{unit} {per}')"]
 
 
 def _draw_lines(k: int, d, needs: set) -> List[str]:
@@ -176,16 +282,21 @@ def _draw_lines(k: int, d, needs: set) -> List[str]:
     kind = d.kind
     L = ["", f"    # {one_line(d.name)}: {kind}"]
     if getattr(d, "view", "section") == "line":
+        from esdtools.render.section_render import on_right_axis
+        target = "ax2" if on_right_axis(d) else "ax"
         L.append(f"    x, z = load_layer_{k}()")
         style = {"color": s.get("color") or "#1B2638", "linewidth": float(s.get("linewidth") or 1.6),
                  "linestyle": s.get("linestyle") or "-"}
         extra = ""
         if s.get("marker"):
             extra = f", marker={s['marker']!r}, markersize={_num(s.get('markersize') or 5)}"
-        L.append(f"    ax.plot(x, z, color={style['color']!r}, linewidth="
+        L.append(f"    {target}.plot(x, z, color={style['color']!r}, linewidth="
                  f"{_num(style['linewidth'])}, linestyle={style['linestyle']!r}{extra}, "
                  f"label={one_line(d.name)!r})")
-        return L
+        trend = _trend_lines(d, target)
+        if trend:
+            needs.add("years")
+        return L + trend
     L.append(f"    x, y, z = load_layer_{k}()")
     z = np.asarray(d.z, float) if d.z is not None else np.array([0.0, 1.0])
     try:
@@ -265,8 +376,56 @@ def _figure_lines(shown: Sequence[Any], opts: Dict[str, Any]) -> List[str]:
             text = words[0] if words else t
             L.append(f"    ax.set_title({breaks(one_line(text))!r}, loc={loc!r}"
                      f"{_color(titles, loc)})")
-    if first is not None and first.view == "line" and len(shown) > 1:
-        L.append("    ax.legend()")
+    from esdtools.render.section_render import on_right_axis
+    right = [d for d in shown if on_right_axis(d)]
+    if right:
+        from esdtools.core.unit_text import shown as shown_units
+        y2 = sec.get("y2label") or right[0].label or right[0].name
+        y2 = mr.fill_units(y2, shown_units(right[0].units))
+        L.append(f"    ax2.set_ylabel({breaks(one_line(y2))!r}, rotation=270, va='bottom')")
+    L += _period_lines(sec, xa)
+    trends = any((d.settings or {}).get("trend") == "linear" for d in shown)
+    if first is not None and first.view == "line" and (len(shown) > 1 or trends):
+        if right:
+            L += ["    # the legend: the lines of both axes",
+                  "    h1, l1 = ax.get_legend_handles_labels()",
+                  "    h2, l2 = ax2.get_legend_handles_labels()",
+                  "    ax2.legend(h1 + h2, l1 + l2)"]
+        else:
+            L.append("    ax.legend()")
+    return L
+
+
+def _period_lines(sec: Dict[str, Any], xa) -> List[str]:
+    """The Figure tab's shaded periods and marked dates (core/line_extras)."""
+    from esdtools.core import line_extras as LE
+    if xa is None:
+        return []
+    time = LE.axis_time(xa)
+    spans = LE.periods(sec.get("periods_text", ""), time)[0]
+    dates = LE.marks(sec.get("dates_text", ""), time)[0]
+    if not spans and not dates:
+        return []
+    shade = sec.get("period_color") or "#8A94A6"
+    line = sec.get("date_color") or "#5B6472"
+    conv = (lambda v: f"from_years({_num(v)}, x)") if time else (lambda v: _num(v))
+    L = ["    # shaded periods and marked dates (along the bottom axis)",
+         "    xlim = ax.get_xlim()",
+         "    along = ax.get_xaxis_transform()   # x in data, y from 0 (bottom) to 1 (top)"]
+    for p in spans:
+        L.append(f"    ax.axvspan({conv(p.start)}, {conv(p.stop)}, color={shade!r}, "
+                 "alpha=0.16, linewidth=0, zorder=0.3)")
+        if p.label:
+            L.append(f"    ax.text({conv((p.start + p.stop) / 2)}, 0.985, "
+                     f"{one_line(p.label)!r}, transform=along, ha='center', va='top', "
+                     "fontsize=8)")
+    for m in dates:
+        L.append(f"    ax.axvline({conv(m.at)}, color={line!r}, linestyle='--', "
+                 "linewidth=0.9)")
+        if m.label:
+            L.append(f"    ax.text({conv(m.at)}, 0.975, {one_line(m.label + ' ')!r}, "
+                     "transform=along, rotation=90, ha='right', va='top', fontsize=8)")
+    L.append("    ax.set_xlim(xlim)   # (a period outside the data doesn't widen it)")
     return L
 
 
@@ -278,8 +437,75 @@ def _parts(specs: Sequence[dm.LayerSpec], shown: Sequence[Any], opts: Dict[str, 
     for k, d in enumerate(shown, 1):
         spec = specs[d.index]
         readers.append(_layer_reader(k, spec, store, d, needs))
-        draws.append(_draw_lines(k, d, needs))
+        draw = _draw_lines(k, d, needs)
+        if getattr(d, "view", "") == "line" and getattr(d, "err", None) is not None:
+            more, lines = _error_parts(k, spec, store, d, needs)
+            readers += more
+            draw += lines
+        draws.append(draw)
     return readers, draws, _figure_lines(shown, opts), needs
+
+
+def _error_parts(k: int, spec: dm.LayerSpec, store: dm.DatasetStore, d, needs: set):
+    """A line's error bars: the variables giving them read as the line is (as
+    the file has them), and drawn: ([readers], main()'s lines)."""
+    from esdtools.render.section_render import on_right_axis
+    target = "ax2" if on_right_axis(d) else "ax"
+    import copy as _copy
+    from esdtools.render.section_render import error_style
+    s = d.settings or {}
+    mode = s.get("err_mode")
+    names = [s.get("err_var")] if mode == "pm" else [s.get("err_lo"), s.get("err_hi")]
+    tags = ["err"] if mode == "pm" else ["lo", "hi"]
+    readers = []
+    for name, tag in zip(names, tags, strict=True):
+        other = _copy.deepcopy(spec)
+        other.variable = name
+        other.processing = {}
+        lines = _layer_reader(k, other, store, d, needs)
+        lines[0] = f"def load_{tag}_{k}():"
+        readers.append(lines)
+    p = P.settings(spec.processing)
+    scale = 1.0
+    if P.is_active(spec.processing):
+        scale = abs(float(P.unit_map(store.open(spec.path).variables[spec.variable].units,
+                                     p)[0] or 1.0))
+    st = error_style(s)
+    L = ["    # Its error bars (as far from the line as in the file"
+         + (f", times {_num(scale)} for its units" if scale != 1.0 else "") + ")"]
+    if mode == "pm":
+        L += [f"    _x, e = load_err_{k}()",
+              f"    lo, hi = z - np.abs(e) * {_num(scale)}, z + np.abs(e) * {_num(scale)}"]
+    else:
+        L += [f"    _x, z_lo = load_lo_{k}()", f"    _x, z_hi = load_hi_{k}()",
+              f"    _x, z_raw = load_line_raw_{k}()",
+              f"    lo = z - (z_raw - z_lo) * {_num(scale)}",
+              f"    hi = z + (z_hi - z_raw) * {_num(scale)}"]
+        raw = _copy.deepcopy(spec)
+        raw.processing = {}
+        lines = _layer_reader(k, raw, store, d, needs)
+        lines[0] = f"def load_line_raw_{k}():"
+        readers.append(lines)
+    if st["style"] in ("band", "both"):
+        L.append(f"    {target}.fill_between(x, lo, hi, color={st['color']!r}, "
+                 f"alpha={_num(st['alpha'])}, linewidth=0, zorder=1.5)")
+    if st["style"] in ("bars", "both"):
+        L.append(f"    {target}.errorbar(x, z, yerr=[z - lo, hi - z], fmt='none', "
+                 f"ecolor={st['color']!r}, elinewidth={_num(st['width'])}, "
+                 f"capsize={_num(st['caps'])}, capthick={_num(st['width'])}, zorder=1.8)")
+    return readers, L
+
+
+def _twin_lines(shown: Sequence[Any]) -> List[str]:
+    """main()'s second axis, when a line is read on the right."""
+    from esdtools.render.section_render import on_right_axis
+    if any(on_right_axis(d) for d in shown):
+        return ["    ax2 = ax.twinx()   # a second axis on the right, sharing x"]
+    return []
+
+
+def _wants_years(lines: Sequence[str]) -> bool:
+    return any("as_years(" in ln or "from_years(" in ln for ln in lines)
 
 
 def _imports(body: List[str]) -> List[str]:
@@ -303,7 +529,7 @@ def script(specs: Sequence[dm.LayerSpec], shown: Sequence[Any], opts: Dict[str, 
         getattr(shown[0], "view", "section") if shown else "section", "section")
     body = ["def main():",
             f"    fig, ax = plt.subplots(figsize=({_num(width_in)}, {_num(height_in)}), "
-            "layout='constrained')"]
+            "layout='constrained')"] + _twin_lines(shown)
     for lines in draws:
         body += lines
     body += fig_lines
@@ -313,6 +539,11 @@ def script(specs: Sequence[dm.LayerSpec], shown: Sequence[Any], opts: Dict[str, 
     for lines in readers:
         rest += ["", ""] + lines
     rest += ["", ""] + AXIS_HELPER
+    if _wants_years(body):
+        rest += ["", ""] + YEARS_HELPER
+    if any("open_other(" in ln for lines in readers for ln in lines):
+        from esdtools.export import export_code as X
+        rest += ["", "", X._readers_source()]  # (a table, GRIB, NumPy ...: its reader)
     title = " · ".join(mr.title_texts(opts)) or "Plot Studio figure"
     now = datetime.datetime.now()
     out = ["#!/usr/bin/env python3", '"""', one_line(title), "",
@@ -343,15 +574,22 @@ def notebook(specs: Sequence[dm.LayerSpec], shown: Sequence[Any], opts: Dict[str
         return {"cell_type": "markdown", "metadata": {}, "source": text}
 
     main = [f"fig, ax = plt.subplots(figsize=({_num(width_in)}, {_num(height_in)}), "
-            "layout='constrained')"]
+            "layout='constrained')"] + [ln[4:] for ln in _twin_lines(shown)]
     for lines in draws:
         main += [ln[4:] if ln.startswith("    ") else ln for ln in lines]
     main += [ln[4:] if ln.startswith("    ") else ln for ln in fig_lines]
     main += ["plt.show()"]
     everything = sum(readers, []) + main + AXIS_HELPER
+    helpers = list(AXIS_HELPER)
+    if _wants_years(main):
+        helpers += ["", ""] + YEARS_HELPER
+        everything += YEARS_HELPER
+    if any("open_other(" in ln for lines in readers for ln in lines):
+        from esdtools.export import export_code as X
+        helpers += ["", X._readers_source()]   # (a table, GRIB, NumPy ...: its reader)
     cells = [md("# Plot Studio figure\n\nExported from Plot Studio " + app_version
                 + ": each layer's data read with xarray, then drawn with matplotlib."),
-             code(_imports(everything)), code(AXIS_HELPER)]
+             code(_imports(everything + helpers)), code(helpers)]
     for k, lines in enumerate(readers, 1):
         cells.append(md(f"## Layer {k}"))
         cells.append(code(lines + ["", f"layer_{k} = load_layer_{k}()"]))

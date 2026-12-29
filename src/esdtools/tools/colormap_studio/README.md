@@ -1,6 +1,6 @@
 # Colormap Studio
 
-A PySide6 desktop app for building custom matplotlib colormaps four ways
+A PySide6 desktop app for building custom matplotlib colormaps six ways
 (plus a **How to cite** page — see the end):
 
 - **Splice** — pick a fraction of each of several colormaps and stitch them
@@ -78,6 +78,21 @@ A PySide6 desktop app for building custom matplotlib colormaps four ways
   **0.474**, not at its midpoint — drag it to 0.50 to actually centre it. On a
   sequential map like magma, pulling 0.25 back to 0.10 stops the near-black
   end eating a quarter of the bar.
+- **Recolor** — start from one colormap and give it new colors at its start,
+  middle and end; it keeps the original's *steps* between them. Each color of
+  the original is measured as a step along its arm (from the middle out to an
+  end, or from the start to the end): how far it has gone in lightness and in
+  colorfulness, in OKLab, and how its hue drifts. The new colormap takes the
+  same steps between the new colors, so RdBu with its blues swapped for
+  yellows climbs in lightness and colorfulness just as the blues did.
+  **Lightness: Like the original** keeps every color's lightness exactly (the
+  grey bars stay the same; a yellow as dark as RdBu's navy is brown), **Like my
+  colors** stretches the steps to end at exactly the colors picked. A color a
+  screen can't show keeps its lightness and hue and loses only colorfulness.
+  **Two sides** or **One way** is guessed from the colormap; **Match the other
+  side** gives the start the end's lightness and colorfulness in the opposite
+  hue; starting from **Nothing** makes a smooth colormap through the three
+  colors. The work is in `src/esdtools/core/recolor.py` (no Qt).
 - **Discretize and edit** — start from any colormap, split it into N boxes,
   then wreck it: click a box to recolor it, **drag boxes around** to
   resequence the colormap, insert a new box between two others, or delete
@@ -309,7 +324,7 @@ shared by all three tabs, so the view you pick follows you across them.
 heading — citing the tool is not a way to build a colormap, and grouping it
 under *Create* would say it was. It carries the author and affiliation, an
 APA reference and a BibTeX entry, each with a Copy button and selectable
-text: ESD tools (2026), https://doi.org/10.5281/zenodo.25507638. Every
+text: ESD tools (2026), https://doi.org/10.5281/zenodo.25507637. Every
 fact lives once, in the constants at the top of `CitationMode`'s section in
 `mode_about.py`, so one edit updates both formats. The live preview hides on that
 page, since it builds no colormap and would otherwise sit there showing the

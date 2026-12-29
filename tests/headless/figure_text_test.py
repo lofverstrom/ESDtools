@@ -246,7 +246,8 @@ def check_readers_and_stretched_axis():
     assert plot_state.is_plot_file("a.pstudio") and plot_state.is_plot_file("B.PSTUDIO")
     assert "*.pstudio" in plot_state.FILE_FILTER
     assert plot_state.FORMAT == "ESD tools plot"
-    from esdtools.app import app_settings, window  # noqa: E402
+    from esdtools.core import settings as app_settings
+    from esdtools.app import window  # noqa: E402
     assert app_settings.ORG == "ESD tools"
     assert window.APP_NAME == "Plot Studio"
 

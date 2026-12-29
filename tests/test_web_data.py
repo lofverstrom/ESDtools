@@ -11,6 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "src"))
 
 from esdtools.core import data_model as dm  # noqa: E402
+
+from esdtools.core import opening
 from esdtools.core import web_data as W  # noqa: E402
 
 BASE = "https://psl.noaa.gov/thredds"
@@ -59,9 +61,9 @@ def test_in_pieces(tmp_path):
     big.write_bytes(b"x" * 2000)
     small = tmp_path / "small.nc"
     small.write_bytes(b"x" * 10)
-    before = (dm.BIG_FILE_BYTES, dm.IN_PIECES, sys.modules.get("dask"))
+    before = (opening.BIG_FILE_BYTES, opening.IN_PIECES, sys.modules.get("dask"))
     sys.modules["dask"] = types.ModuleType("dask")
-    dm.BIG_FILE_BYTES = 1000
+    opening.BIG_FILE_BYTES = 1000
     try:
         got = dm._in_pieces(_DS(), [str(big)], str(big))
         assert got.asked == {"time": dm.PIECE_STEPS} and dm.in_pieces(got)
@@ -70,14 +72,14 @@ def test_in_pieces(tmp_path):
         assert dm._in_pieces(_DS(n=10), [], DODS).asked is None        # fewer steps than a piece
         already = _DS(chunked=True)
         assert dm._in_pieces(already, [str(big)], str(big)) is already
-        dm.IN_PIECES = False
+        opening.IN_PIECES = False
         assert dm._in_pieces(_DS(), [str(big)], str(big)).asked is None
-        dm.IN_PIECES = True
+        opening.IN_PIECES = True
         del sys.modules["dask"]
         sys.modules["dask"] = None                                      # not installed
         assert dm._in_pieces(_DS(), [str(big)], str(big)).asked is None
     finally:
-        dm.BIG_FILE_BYTES, dm.IN_PIECES = before[0], before[1]
+        opening.BIG_FILE_BYTES, opening.IN_PIECES = before[0], before[1]
         if before[2] is None:
             sys.modules.pop("dask", None)
         else:

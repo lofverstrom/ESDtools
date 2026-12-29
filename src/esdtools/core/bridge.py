@@ -324,7 +324,15 @@ def dataset_message(spec, store) -> Dict[str, Any]:
     if p["unit_to"]:
         msg["unit_from"], msg["unit_to"] = p["unit_from"] or "", p["unit_to"]
         carried.append(f"units in {U.label(p['unit_to'])}")
-    if p["region_on"] and p["region_keep"] == "inside":
+    if p["region_on"] and p["region_keep"] == "inside" and p.get("region_shapes"):
+        # A standard region: Climate Analysis takes boxes, so the box holding it.
+        from esdtools.core import ref_regions as RR
+        box = RR.box_of(p["region_shapes"])
+        msg["region"] = [box[0], box[1], box[2], box[3]]
+        msg["region_name"] = RR.words_of(p["region_shapes"])
+        carried.append("the box holding the region (Pre-process: Mask, keep inside)")
+        left.append("the region's own outline (Climate Analysis takes a box)")
+    elif p["region_on"] and p["region_keep"] == "inside":
         msg["region"] = [p["region_lon0"], p["region_lon1"], p["region_lat0"], p["region_lat1"]]
         msg["region_name"] = "Region from Plot Studio"
         carried.append("the region (Pre-process: Mask, keep inside)")

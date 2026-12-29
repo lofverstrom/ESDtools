@@ -132,6 +132,9 @@ def describe(step: _steps.Step, src) -> str:
         if p.get("mask_equal"):
             bits.append("hide " + ", ".join(num(v) for v in p["mask_equal"]))
         return ", ".join(bits)
+    if step.key == "mask_region" and p.get("region_shapes"):
+        from esdtools.core import ref_regions as RR
+        return f"keep {p.get('region_keep', 'inside')} {RR.words_of(p['region_shapes'])}"
     if step.key == "mask_region":
         return (f"keep {p.get('region_keep', 'inside')} {num(p['region_lat0'])} to "
                 f"{num(p['region_lat1'])}\u00B0N, {num(p['region_lon0'])} to "

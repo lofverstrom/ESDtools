@@ -117,11 +117,12 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         # ("ew") or 240° ("360"); latitudes as 30°S ("ns") or -30° ("signed");
         # behind each label: "auto" (a box on the map, nothing round the
         # edge), "none", "halo" or "box", its fill (None: the map's paper),
-        # edge (None: none), edge width, opacity; and where it is drawn among
+        # edge (None: none), edge width, the halo's width, opacity; and where it is drawn among
         # the rest (zorder: higher is drawn on top; 7 is over the data, the
         # coastlines and an alternating frame).
         "lon_format": "ew", "lat_format": "ns", "box": "auto", "box_color": None,
-        "box_edge": None, "box_edge_width": 0.5, "box_alpha": 0.75, "zorder": 7.0,
+        "box_edge": None, "box_edge_width": 0.5, "halo_width": 3.0, "box_alpha": 0.75,
+        "zorder": 7.0,
         # On lines: the latitude labels' range along the meridians (lats_from
         # to lats_to, every lats_every degrees; None: the gridlines'), and the
         # longitude labels' along the parallels.
@@ -894,8 +895,8 @@ def label_spec(content: Dict[str, Any]) -> Dict[str, Any]:
         v = given.get(key)
         if isinstance(v, str) and _HEX.match(v):
             out[key] = v.upper()
-    for key, lo, hi in (("box_edge_width", 0.0, 5.0), ("box_alpha", 0.0, 1.0),
-                        ("zorder", 0.0, 100.0)):
+    for key, lo, hi in (("box_edge_width", 0.0, 5.0), ("halo_width", 0.1, 20.0),
+                        ("box_alpha", 0.0, 1.0), ("zorder", 0.0, 100.0)):
         try:
             v = float(given.get(key, out[key]))
             if math.isfinite(v):
@@ -1203,7 +1204,8 @@ def label_look_lines(state: Dict[str, Any], on_map: bool) -> List[str]:
                   f"'lw': {pj.fmt_num(ls['box_edge_width'])}, "
                   f"'alpha': {pj.fmt_num(ls['box_alpha'])}}}")
     elif box == "halo":
-        kw.append(f"'path_effects': [pe.withStroke(linewidth=3, foreground='{fill}', "
+        kw.append(f"'path_effects': [pe.withStroke(linewidth={pj.fmt_num(ls['halo_width'])}, "
+                  f"foreground='{fill}', "
                   f"alpha={pj.fmt_num(ls['box_alpha'])})]")
     lon = ("    return f'{v % 360:g}°'" if ls["lon_format"] == "360" else
            "    w = (v + 180.0) % 360.0 - 180.0 if abs(v) != 180 else 180.0\n"

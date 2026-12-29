@@ -66,6 +66,57 @@ class Summary:
         return out
 
 
+def number_rows(s: "Summary") -> List[Tuple[str, Optional[float]]]:
+    """(statistic, number) for a file: every number of `s` unrounded (the
+    table on screen shows them rounded and in pairs)."""
+    rows: List[Tuple[str, Optional[float]]] = [
+        ("Values", float(s.valid)), ("Points (missing included)", float(s.n)),
+        ("Missing (%)", float(s.missing_pct)), ("Minimum", s.min), ("Maximum", s.max),
+        ("Mean", s.mean), ("Standard deviation", s.std)]
+    if s.wmean is not None:
+        rows += [("Area-weighted mean", s.wmean), ("Area-weighted std.", s.wstd)]
+    rows.append(("Median", s.median))
+    rows += [(f"Percentile {p}", v) for p, v in sorted(s.pct.items())]
+    rows += [(f"Area-weighted percentile {p}", v) for p, v in sorted(s.wpct.items())]
+    rows.append(("Skewness", s.skew))
+    return rows
+
+
+#: Save the statistics as: the file name's ending, and in words.
+SAVE_KINDS = ((".csv", "CSV"), (".txt", "Text (tab-separated)"), (".xlsx", "Excel"))
+
+
+def save_numbers(path: str, names: Sequence[str], summaries: Sequence["Summary"],
+                 units: str = "") -> str:
+    """The statistics of one field or more (a column each, the statistics down
+    the side) written to `path`: CSV, tab-separated text or Excel, by its
+    ending. Returns the kind written. Borrowed: pandas' to_csv, to_excel."""
+    import os
+
+    import pandas as pd
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in dict(SAVE_KINDS):
+        raise ValueError("Save the statistics as .csv, .txt or .xlsx")
+    columns = {}
+    stats_names: List[str] = []
+    for name, s in zip(names, summaries, strict=False):
+        rows = number_rows(s)
+        for k, _v in rows:
+            if k not in stats_names:
+                stats_names.append(k)
+        columns[f"{name} ({units})" if units else str(name)] = dict(rows)
+    frame = pd.DataFrame({c: [vals.get(k) for k in stats_names] for c, vals in columns.items()},
+                         index=pd.Index(stats_names, name="Statistic"))
+    if ext == ".xlsx":
+        try:
+            frame.to_excel(path, sheet_name="Statistics")
+        except ImportError as exc:
+            raise ValueError("Excel files need openpyxl: conda install openpyxl") from exc
+        return "Excel"
+    frame.to_csv(path, sep="\t" if ext == ".txt" else ",")
+    return dict(SAVE_KINDS)[ext]
+
+
 #: The table's rows in groups, for bands of shading: how many, the range, the
 #: middle and the spread, percentiles, the shape.
 ROW_GROUPS = (("Values", "Missing"),
@@ -96,17 +147,19 @@ def valid_values(z) -> np.ndarray:
 
 
 def area_weights(z, lat) -> Optional[np.ndarray]:
-    """cos(latitude) for each value of `z`, when `lat` gives the latitudes of
-    its rows (1-D) or of each point (same shape); else None."""
+    """The area of each value of `z` (relative), when `lat` gives the
+    latitudes of its rows (1-D) or of each point (same shape); else None.
+    As the map's means weigh them (preprocess.lat_area_weights)."""
     if lat is None:
         return None
+    from esdtools.core import preprocess as P
     try:
         z = np.asarray(z)
         lat = np.asarray(lat, dtype=float)
         if lat.shape == z.shape:
-            w = np.cos(np.radians(lat))
+            w = P.lat_area_weights(lat)
         elif z.ndim == 2 and lat.ndim == 1 and lat.size == z.shape[0]:
-            w = np.broadcast_to(np.cos(np.radians(lat))[:, None], z.shape)
+            w = np.broadcast_to(P.lat_weights(lat)[:, None], z.shape)
         else:
             return None
     except (TypeError, ValueError):
@@ -127,17 +180,35 @@ def valid_weights(z, lat) -> Optional[np.ndarray]:
     return ww if ww.size and ww.sum() > 0 else None
 
 
+def nan_average(values, weights, axis=None):
+    """The weighted mean of `values` along `axis` (every value: None), missing
+    values (NaN) and their weights left out; NaN where nothing is left or the
+    weights left add up to nothing. `weights` as numpy.average takes them:
+    the values' shape, or 1-D along `axis`. Borrowed: numpy.ma.average."""
+    v = np.ma.masked_invalid(np.asarray(values, dtype=float))
+    w = np.asarray(weights, dtype=float)
+    if axis is not None and w.ndim == 1 and v.ndim > 1:
+        shape = [1] * v.ndim
+        shape[axis] = -1
+        w = np.broadcast_to(w.reshape(shape), v.shape)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean, total = np.ma.average(v, axis=axis, weights=w, returned=True)
+        mean = np.ma.masked_where(~(np.ma.filled(total, 0.0) > 0), mean)
+    out = np.ma.filled(mean.astype(float), np.nan)
+    return float(out) if np.ndim(out) == 0 else out
+
+
 def weighted_percentiles(values, weights, qs: Sequence[float]) -> List[float]:
-    """Percentiles `qs` (0-100) of `values` counting each by its weight (the
-    midpoint rule: a value's share is centred on it)."""
+    """Percentiles `qs` (0-100) of `values` counting each by its weight: the
+    smallest value with at least that share of the weight at or below it.
+    Borrowed: numpy.percentile(weights=..., method="inverted_cdf")
+    (Hyndman & Fan 1996, definition 1)."""
     v = np.asarray(values, dtype=float)
     w = np.asarray(weights, dtype=float)
     if not v.size or w.sum() <= 0:
         return [math.nan for _q in qs]
-    order = np.argsort(v, kind="mergesort")
-    v, w = v[order], w[order]
-    cum = (np.cumsum(w) - 0.5 * w) / w.sum() * 100.0
-    return [float(np.interp(q, cum, v)) for q in qs]
+    out = np.percentile(v, np.asarray(qs, dtype=float), weights=w, method="inverted_cdf")
+    return [float(x) for x in np.atleast_1d(out)]
 
 
 def summarize(z, lat=None) -> Summary:

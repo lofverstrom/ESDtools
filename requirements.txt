@@ -18,3 +18,4 @@ imageio-ffmpeg    # optional: MP4 movies (brings ffmpeg); GIF needs only Pillow
 openpyxl          # optional: Excel tables (.xlsx)
 psutil            # optional: Settings > CPU and memory
 pytest            # optional: python -m pytest tests
+ruff              # optional: ruff check src tests (the code checker in the tests)

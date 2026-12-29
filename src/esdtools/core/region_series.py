@@ -114,9 +114,24 @@ def _coords(info, var: dm.VarInfo, map_layer) -> Tuple[np.ndarray, np.ndarray]:
     return lon, lat
 
 
-def _pick(var: dm.VarInfo, lon: np.ndarray, lat: np.ndarray, box: Box):
+def _pick(var: dm.VarInfo, lon: np.ndarray, lat: np.ndarray, box: Box, shapes=()):
     """(isel for the spatial dims, lon, lat of what is read, inside-the-box
-    mask on it); raises ValueError when no grid point is in the box."""
+    mask on it: inside the standard regions `shapes` too, when given);
+    raises ValueError when no grid point is in it."""
+    sel, sub_lon, sub_lat, inside = _pick_box(var, lon, lat, box)
+    if shapes:
+        from esdtools.core import ref_regions as RR
+        if np.ndim(sub_lon) == 1 and np.ndim(sub_lat) == 1 and np.ndim(inside) == 2:
+            LON, LAT = np.meshgrid(sub_lon, sub_lat)
+        else:
+            LON, LAT = sub_lon, sub_lat
+        inside = np.asarray(inside, bool) & RR.inside(LON, LAT, shapes)
+        if not inside.any():
+            raise ValueError("no grid point in the region")
+    return sel, sub_lon, sub_lat, inside
+
+
+def _pick_box(var: dm.VarInfo, lon: np.ndarray, lat: np.ndarray, box: Box):
     if lon.ndim == 1 and lat.ndim == 1 and var.grid != "unstructured" \
             and var.y_dim and var.x_dim:
         lat0, lat1 = sorted((float(box[2]), float(box[3])))
@@ -324,7 +339,8 @@ def region_series(layer: dm.LayerSpec, store: dm.DatasetStore, box: Sequence[flo
         raise ValueError(f"{layer.variable} has a single timestep: no record to show")
     lon, lat = _coords(info, var, map_layer)
     sel0 = {k: v for k, v in dm.selection_for(layer, var).items() if k != var.time_dim}
-    spatial, sub_lon, sub_lat, inside = _pick(var, lon, lat, box)
+    from esdtools.core.regions import shapes_of
+    spatial, sub_lon, sub_lat, inside = _pick(var, lon, lat, box, shapes_of(name))
     sel = dict(sel0, **spatial)
     p = P.settings(layer.processing)
     scale, offset, label, _problem = P.unit_map(var.units, p)
@@ -392,7 +408,7 @@ def region_series(layer: dm.LayerSpec, store: dm.DatasetStore, box: Sequence[flo
 
     map_value = None
     if map_layer is not None:
-        m = AM.area_mean(map_layer, box)
+        m = AM.area_mean(map_layer, box, shapes_of(name))
         map_value = m.value if m is not None else None
     from esdtools.core.regions import box_text
     words = name or box_text(box)

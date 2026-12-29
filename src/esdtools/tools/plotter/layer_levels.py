@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from esdtools.render import map_render as mr
 from esdtools.tools.plotter.layer_common import (
-    EXTENDS, _fmt, NORM_NOTES, RANGE_MODES, SYM_COMBO_W, SYM_MODES,
+    EXTENDS, _fmt, NORM_NOTES, RANGE_MODES, SYM_COMBO_W, SYM_MODES, TAIL_CHOICES,
 )
 
 if TYPE_CHECKING:
@@ -102,6 +102,27 @@ class LevelsPart:
         if self.no_contours_btn is not None:
             self.range_seg.grid.addWidget(self.no_contours_btn, 1, 1)
         card.body.addWidget(self.range_seg)
+
+        # -- Ends (Automatic, Symmetric): min to max, or percentiles ------------------
+        self.tails_seg = C.Segmented(
+            TAIL_CHOICES, 0.0, height=28, equal=True,
+            tips=["The colorbar runs from the data's minimum to its maximum (percentiles: "
+                  "the next two)",
+                  "Leave out the 2 % highest and lowest values (grid points): the "
+                  "colorbar runs from the 2nd to the 98th percentile, its arrows take "
+                  "the rest. Symmetric: the 98th percentile of the size of the values",
+                  "Leave out the 5 % highest and lowest values (grid points): the "
+                  "colorbar runs from the 5th to the 95th percentile, its arrows take "
+                  "the rest. Symmetric: the 95th percentile of the size of the values"])
+        self.tails_seg.changed.connect(lambda v: self._set("tails", float(v or 0.0)))
+        # (its label above it: a side label leaves the three buttons too little room)
+        self.tails_row = QWidget()
+        ends = QVBoxLayout(self.tails_row)
+        ends.setContentsMargins(0, 0, 0, 0)
+        ends.setSpacing(4)
+        ends.addWidget(C.label("Ends of the colorbar", T.LABEL))
+        ends.addWidget(self.tails_seg)
+        card.body.addWidget(self.tails_row)
 
         # -- symmetric: which extreme ---------------------------------------------
         # The extreme and, for "Set value", the value itself, on one row.
@@ -684,6 +705,13 @@ class LevelsPart:
         sym, manual = mode == "symmetric", mode == "manual"
 
         self.sym_row.setVisible(sym)
+        self.tails_row.setVisible(mode in ("auto", "symmetric") and
+                                  not (sym and s.get("sym_mode") == "value"))
+        try:
+            tails = float(s.get("tails") or 0.0)
+        except (TypeError, ValueError):
+            tails = 0.0
+        self.tails_seg.set_value(min(TAIL_CHOICES, key=lambda c: abs(c[1] - tails))[1])
         i = self.sym_combo.findData(s.get("sym_mode", "absmax"))
         self.sym_combo.setCurrentIndex(max(0, i))
         by_value = s.get("sym_mode") == "value"

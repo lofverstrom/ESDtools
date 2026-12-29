@@ -33,7 +33,9 @@ def test_weighted_by_area():
     z = np.zeros((3, 4))
     z[1] = 10.0                                  # warm only at the equator
     m = AM.area_mean(_layer(z, lon, lat))
-    w = np.cos(np.deg2rad(lat))
+    # Each row's band: -90..-40, -40..40, 40..90 (sin of the edges).
+    s = np.sin(np.deg2rad([-90.0, -40.0, 40.0, 90.0]))
+    w = np.diff(s)
     assert abs(m.value - 10.0 * w[1] / w.sum()) < 1e-9, "the equator counts most"
     assert m.value > 10.0 / 3, "more than the plain mean"
     assert m.region == "the whole field" and m.points == 12

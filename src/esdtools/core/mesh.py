@@ -674,5 +674,6 @@ def nearest_index(lon, lat, at_lon: float, at_lat: float, regular: Optional[bool
 
 
 def _unit(lon, lat):
+    # (core/geo.xyz; a copy, as exported scripts carry this module whole)
     lo, la = np.deg2rad(lon), np.deg2rad(lat)
     return np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], axis=-1)

@@ -91,3 +91,33 @@ def test_midpoints_of_dates_with_a_missing_bound():
     b = np.array([["2000-01-01", "2000-02-01"], ["NaT", "2000-03-01"]], dtype="datetime64[ns]")
     mid = dm.bounds_midpoints(b)
     assert str(mid[0])[:10] == "2000-01-16" and np.isnat(mid[1])
+
+
+@pytest.mark.parametrize("calendar", ["standard", "noleap"])
+def test_a_climatology_keeps_its_own_dates(calendar):
+    """A monthly climatology made with cdo ymonmean: each month's bounds are
+    the whole period averaged, so their middle is mid-period for every month.
+    The time variable's own dates (January to December) are kept."""
+    if calendar != "standard":
+        pytest.importorskip("cftime")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "ltm.nc")
+        start = np.arange(12) * 30.0                        # days since 2000-01-01
+        mid = start + 15.0 + 365.0 * 9                      # dated in the last year
+        ds = xr.Dataset(
+            {"tas": (("time", "lat", "lon"), np.zeros((12, 2, 2))),
+             "time_bnds": (("time", "bnds"),
+                           np.stack([start, start + 365.0 * 10 + 30.0], axis=1),
+                           {"units": "days since 2000-01-01", "calendar": calendar})},
+            coords={"time": ("time", mid, {"units": "days since 2000-01-01",
+                                           "calendar": calendar, "bounds": "time_bnds"}),
+                    "lat": [0.0, 10.0], "lon": [0.0, 10.0]})
+        ds.to_netcdf(path)
+        store = dm.DatasetStore()
+        info = store.open(path)
+        assert info.time_bounds == {"time": "time_bnds"}
+        assert not info.time_from_bounds
+        labels = [lab.text for lab in info.time_labels("time")]
+        assert labels[0].startswith("2009-01"), labels
+        assert labels[11].startswith("2009-12") or labels[11].startswith("2010-01"), labels
+        store.close_all()

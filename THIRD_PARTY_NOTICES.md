@@ -4,6 +4,23 @@ Code that is borrowed or adapted from other projects, with where it came from
 and its license. Each borrowed function also says so in a comment at the place
 it is used.
 
+## IPCC AR6 WGI reference regions (data)
+
+- **What:** the corner coordinates of the 58 IPCC AR6 WGI reference regions
+  (version 4), used as the CMIP6 standard regions.
+- **Where it is used:** `src/esdtools/core/region_data/` (the file, unchanged)
+  and `src/esdtools/core/ref_regions.py` (reading it): the map's Standard
+  regions, area means over a region, and Pre-process masks.
+- **Source:** IPCC WGI Atlas repository, `reference-regions/IPCC-WGI-reference-regions-v4_coordinates.csv`,
+  at commit `ed29da33d38ae767d19caafd4cde06042cbe00f4` (2026-06-11):
+  https://github.com/IPCC-WG1/Atlas/tree/main/reference-regions
+- **Reference:** Iturbide, M. et al. (2020): An update of IPCC climate
+  reference regions for subcontinental analysis of climate model data:
+  definition and aggregated datasets. Earth Syst. Sci. Data, 12, 2959–2970,
+  https://doi.org/10.5194/essd-12-2959-2020
+- **License:** CC BY 4.0, https://creativecommons.org/licenses/by/4.0/legalcode
+- **Changes:** none to the data.
+
 ## GeoCAT-comp (NSF NCAR)
 
 - **What:** vertical interpolation — hybrid sigma–pressure (and sigma) levels

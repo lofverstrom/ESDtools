@@ -26,8 +26,8 @@ import sys
 import traceback
 from typing import List, Optional
 
-from esdtools.app import app_settings as prefs
-from esdtools.app import cp_citation as cite
+from esdtools.core import settings as prefs
+from esdtools.core import citation as cite
 from esdtools.tools.analysis import catalog as cat
 from esdtools.tools.analysis import memory
 from esdtools.tools.analysis.session import Session
@@ -648,7 +648,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     QApplication.setOrganizationName(SETTINGS_ORG)
     app = QApplication(sys.argv[:1])
     prepare_application(app)
-    prefs.ScrollGuard.install(app)
+    from esdtools.ui.scroll_guard import ScrollGuard
+    ScrollGuard.install(app)
     missing = missing_dependencies()
     if missing:
         QMessageBox.critical(None, APP_NAME, f"{APP_NAME} needs " + " and ".join(missing)

@@ -144,7 +144,7 @@ def main():
     full = dlg.texts["full"]
     assert not dlg.errors["full"], dlg.errors["full"]
     for piece in ("def run_climatology(", "def climatology(", "def monthly_means(",
-                  "def _weighted_mean(", "def subset(self, item", "library calls:",
+                  "def group_means(", "def subset(self, item", "library calls:",
                   "# ✗ not run", "compute/meanstate.py, lines"):
         assert piece in full, piece
     assert "progress.py" not in full.split('"""', 2)[2], "the progress bar left out"

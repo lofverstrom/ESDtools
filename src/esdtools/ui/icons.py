@@ -64,6 +64,12 @@ _BODIES: Dict[str, str] = {
                '<circle cx="17.4" cy="11" r="1.1" fill="currentColor"/>',
     "search": '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
     "plus": '<path d="M12 5v14"/><path d="M5 12h14"/>',
+    # Borrowed: Feather Icons' "camera" (MIT, https://feathericons.com).
+    "camera": '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 '
+              '2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    "swipe": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 3v18"/>'
+             '<path d="M5.5 12h3.5M5.5 12l1.6-1.6M5.5 12l1.6 1.6"/>'
+             '<path d="M18.5 12H15M18.5 12l-1.6-1.6M18.5 12l-1.6 1.6"/>',
     "chevron_down": '<path d="M6 9l6 6 6-6"/>',
     "chevron_up": '<path d="M6 15l6-6 6 6"/>',
     "chevron_right": '<path d="M9 6l6 6-6 6"/>',
@@ -76,6 +82,8 @@ _BODIES: Dict[str, str] = {
             '<path d="M3 16h8"/>',
     "alert": '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.3h.01"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    # Borrowed: Feather Icons' "x" (MIT, https://feathericons.com).
+    "x": '<path d="M18 6L6 18"/><path d="M6 6l12 12"/>',
     "trash": '<path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/>',
     "book": '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/>'
             '<path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 7.5h6"/>',
@@ -141,7 +149,17 @@ _BODIES: Dict[str, str] = {
            '<path d="M14.3 10.2 18.5 6l2 2-4.2 4.2-2.8.8z"/>',
     "merge": '<path d="M14.2 9H21v6h-6.8A6 6 0 1 1 14.2 9z"/>',
     "lock": '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    # The deck buttons' padlock: solid, so it reads at 12 px. Shut: the shackle
+    # down in the body. Open: swung out to the left on its hinge, its free leg
+    # off the body (our own drawing, after Feather's lock above).
+    "lock_shut": '<rect x="8" y="11" width="12" height="10" rx="2" fill="currentColor"/>'
+                 '<path d="M11 11V7.5a3 3 0 0 1 6 0V11"/>',
+    "lock_open": '<rect x="8" y="11" width="12" height="10" rx="2" fill="currentColor"/>'
+                 '<path d="M16.5 11V7.5a5.75 5.75 0 0 0-11.5 0v2"/>',
     # A hidden layer. Borrowed: Feather's eye-off (MIT, https://feathericons.com).
+    # Borrowed: the eye of Feather Icons (MIT, https://feathericons.com), as eye_off is.
+    "eye": '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    "to_top": '<path d="M5 4h14"/><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/>',
     "eye_off": '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 '
                '5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 '
                '3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/>',
@@ -191,6 +209,22 @@ def icon(name: str, color: str, size: int = 20, active_color: str = "",
     if active_color:
         ic.addPixmap(pixmap(name, active_color, size, stroke), QIcon.Normal, QIcon.On)
         ic.addPixmap(pixmap(name, active_color, size, stroke), QIcon.Active, QIcon.On)
+    return ic
+
+
+def chip_icon(name: str, size: int = 15, stroke: float = 1.8) -> QIcon:
+    """An icon in the colour of a ghost button's words (studio_theme.ghost_qss):
+    soft text while off, white while on (lit), faint while it can't be clicked."""
+    from esdtools.ui import studio_theme as T
+    ic = QIcon()
+    off = pixmap(name, T.TEXT_SOFT, size, stroke)
+    on = pixmap(name, "#FFFFFF", size, stroke)
+    faint = pixmap(name, T.FAINT, size, stroke)
+    for mode in (QIcon.Normal, QIcon.Active, QIcon.Selected):
+        ic.addPixmap(off, mode, QIcon.Off)
+        ic.addPixmap(on, mode, QIcon.On)
+    ic.addPixmap(faint, QIcon.Disabled, QIcon.Off)
+    ic.addPixmap(faint, QIcon.Disabled, QIcon.On)
     return ic
 
 

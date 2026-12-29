@@ -36,7 +36,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from esdtools.core.geo import EARTH_KM, haversine_km  # noqa: F401  (EARTH_KM: callers')
+from esdtools.core import geo
+from esdtools.core.geo import EARTH_KM, distance_km, haversine_km  # noqa: F401  (callers')
 
 KINDS = {"max": "Maxima", "min": "Minima", "both": "Both"}
 #: The most extremes one search gives.
@@ -100,18 +101,13 @@ def region_mask(item: Dict[str, Any], lon, lat) -> np.ndarray:
     if kind == "rect" and len(pts) == 2:
         (lon0, lat0), (lon1, lat1) = pts
         lo, hi = min(lat0, lat1), max(lat0, lat1)
-        width = lon1 - lon0
-        if width >= 360.0 - 1e-9:
-            in_lon = np.ones(lon.shape, bool)
-        else:
-            in_lon = ((lon - lon0) % 360.0) <= (width % 360.0) + 1e-9
-        return in_lon & (lat >= lo) & (lat <= hi)
+        return geo.in_lon_range(lon, lon0, lon1) & (lat >= lo) & (lat <= hi)
     if kind == "ellipse" and pts and len(size) >= 2:
         (clon, clat), (a, b) = pts[0], size[:2]
         return (_wrap(lon - clon) / max(a, 1e-9)) ** 2 + ((lat - clat) / max(b, 1e-9)) ** 2 <= 1
     if kind == "circle" and pts and size:
         clon, clat = pts[0]
-        return haversine_km(clon, clat, lon, lat) <= size[0]
+        return distance_km(clon, clat, lon, lat) <= size[0]
     if kind == "polygon" and len(pts) >= 3:
         from matplotlib.path import Path
         ring = [pts[0][0]]
@@ -205,13 +201,12 @@ def peaks_2d(z: np.ndarray, ok: np.ndarray, periodic: bool = False
 
 
 def _edge_cells(inside: np.ndarray) -> np.ndarray:
-    """Cells of the region next to a cell outside it (or the grid's edge)."""
-    pad = np.pad(inside, 1, constant_values=False)
-    core = pad[1:-1, 1:-1].copy()
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            core &= pad[1 + dy:pad.shape[0] - 1 + dy, 1 + dx:pad.shape[1] - 1 + dx]
-    return inside & ~core
+    """Cells of the region next to a cell outside it (or the grid's edge), the
+    eight neighbours counting. Borrowed: scipy.ndimage.binary_erosion (a 3 x 3
+    block; outside the grid counts as outside the region)."""
+    from scipy.ndimage import binary_erosion
+    inside = np.asarray(inside, bool)
+    return inside & ~binary_erosion(inside, structure=np.ones((3, 3), bool), border_value=0)
 
 
 # ---------------------------------------------------------------------------
@@ -257,7 +252,7 @@ def find(z, lon, lat, inside: np.ndarray, opts: ExtremeOptions,
                 continue
             lo, la = float(lon.ravel()[i]), float(lat.ravel()[i])
             if opts.distance_km > 0 and any(
-                    haversine_km(c.lon, c.lat, lo, la) < opts.distance_km for c in chosen):
+                    distance_km(c.lon, c.lat, lo, la) < opts.distance_km for c in chosen):
                 continue
             where = tuple(int(k) for k in np.unravel_index(i, z.shape))
             if opts.distance_cells > 0 and any(
